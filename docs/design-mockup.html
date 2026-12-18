@@ -1,0 +1,1448 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DOPAGAKI ROULETTE — UI/UX Design Mockup (Phase 2)</title>
+  <style>
+    :root {
+      --bg-stage: #07080F;
+      --bg-panel: #0F1221;
+      --bg-surface: #171C33;
+      --bg-surface-hover: #202746;
+      --border-subtle: #283154;
+      --border-strong: #4A588E;
+      --text-primary: #F4F7FF;
+      --text-secondary: #B5BEDB;
+      --text-muted: #8C97BD;
+      --rank-blue: #22D3EE;
+      --rank-green: #22C55E;
+      --rank-red: #FF2E63;
+      --rank-red-btn: #D91E50;
+      --rank-gold: #FFB800;
+      --rank-rainbow: linear-gradient(110deg, #FF2E63 0%, #FFB800 22%, #22C55E 44%, #22D3EE 66%, #A855F7 84%, #FF2E63 100%);
+      --focus-ring: #38BDF8;
+      --font-sans: 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', system-ui, -apple-system, sans-serif;
+      --font-display: 'Chakra Petch', 'Rajdhani', 'Segoe UI', 'Noto Sans JP', sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-stage);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    button, input {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    /* App Shell */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+      background:
+        radial-gradient(circle at 32% 44%, rgba(34, 211, 238, 0.08), transparent 46%),
+        radial-gradient(circle at 75% 15%, rgba(255, 46, 99, 0.05), transparent 38%),
+        var(--bg-stage);
+    }
+
+    .app-shell.level-3 {
+      background:
+        radial-gradient(circle at 32% 44%, rgba(255, 46, 99, 0.14), transparent 48%),
+        radial-gradient(circle at 32% 44%, rgba(255, 184, 0, 0.09), transparent 64%),
+        var(--bg-stage);
+    }
+
+    .app-shell.shaking {
+      animation: cockpit-shake 360ms cubic-bezier(.36,.07,.19,.97);
+    }
+
+    body.safe-mode .app-shell.shaking {
+      animation: none !important;
+    }
+
+    @keyframes cockpit-shake {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      20% { transform: translate3d(-5px, 3px, 0); }
+      40% { transform: translate3d(5px, -4px, 0); }
+      60% { transform: translate3d(-4px, -2px, 0); }
+      80% { transform: translate3d(3px, 3px, 0); }
+    }
+
+    /* Top Bar */
+    .topbar {
+      height: 56px;
+      background: rgba(15, 18, 33, 0.94);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 20px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #FF2E63, #FFB800);
+      display: grid;
+      place-items: center;
+      color: #07080F;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+    }
+
+    .mockup-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: nowrap;
+    }
+
+    .level-group {
+      display: inline-flex;
+      background: var(--bg-stage);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9999px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .level-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 9999px;
+      cursor: pointer;
+      transition: background 120ms, color 120ms;
+      white-space: nowrap;
+    }
+
+    .level-btn:hover { color: var(--text-primary); }
+    .level-btn[aria-checked="true"] {
+      background: var(--bg-surface-hover);
+      color: var(--rank-blue);
+      box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.5);
+    }
+    .level-btn[data-level="3"][aria-checked="true"] {
+      background: linear-gradient(90deg, rgba(255,46,99,0.28), rgba(255,184,0,0.28));
+      color: var(--rank-gold);
+      box-shadow: inset 0 0 0 1px rgba(255, 184, 0, 0.7);
+    }
+
+    .icon-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: border-color 120ms, color 120ms, background 120ms;
+      white-space: nowrap;
+    }
+
+    .icon-toggle:hover {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+    }
+
+    .icon-toggle[aria-pressed="true"].safe-active {
+      border-color: var(--rank-green);
+      color: var(--rank-green);
+      background: rgba(34, 197, 94, 0.12);
+    }
+
+    .icon-toggle[aria-pressed="true"].mute-active {
+      border-color: var(--rank-red);
+      color: var(--rank-red);
+      background: rgba(255, 46, 99, 0.12);
+    }
+
+    .vol-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 8px;
+      height: 36px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+    }
+
+    .vol-slider {
+      width: 72px;
+      accent-color: var(--rank-blue);
+      cursor: pointer;
+    }
+
+    /* Lv.3 Ticker */
+    .ticker-bar {
+      display: none;
+      overflow: hidden;
+      background: linear-gradient(90deg, rgba(255,46,99,0.2), rgba(255,184,0,0.2), rgba(34,211,238,0.2));
+      border-bottom: 1px solid rgba(255, 184, 0, 0.35);
+      height: 26px;
+      align-items: center;
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--rank-gold);
+    }
+    .app-shell.level-3 .ticker-bar { display: flex; }
+    .ticker-track {
+      white-space: nowrap;
+      padding-left: 100%;
+      animation: ticker-scroll 16s linear infinite;
+    }
+    body.safe-mode .ticker-track {
+      animation: none;
+      padding-left: 16px;
+    }
+    @keyframes ticker-scroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-100%); }
+    }
+
+    /* Main Workspace (PC 2-Column) */
+    .workspace {
+      flex: 1;
+      width: 100%;
+      max-width: 1440px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 420px;
+      min-height: 0;
+    }
+
+    /* Left Stage */
+    .stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px 20px;
+      gap: 14px;
+      overflow: hidden;
+    }
+
+    /* HUD Bar */
+    .hud-bar {
+      width: 100%;
+      max-width: 640px;
+      display: grid;
+      grid-template-columns: 124px 1fr 124px;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .hud-box {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .hud-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+    }
+
+    .hud-value {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+
+    .hud-value.combo { color: var(--rank-blue); }
+    .hud-value.ssr { color: var(--rank-gold); }
+
+    .fever-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .fever-track {
+      height: 10px;
+      background: var(--bg-stage);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9999px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+
+    .fever-fill {
+      height: 100%;
+      width: 68%;
+      background: linear-gradient(90deg, var(--rank-blue), var(--rank-gold), var(--rank-red));
+      border-radius: 9999px;
+      transition: width 240ms ease;
+    }
+
+    /* Roulette Cockpit */
+    .wheel-stage {
+      position: relative;
+      width: min(460px, 52vh, 100%);
+      aspect-ratio: 1;
+      display: grid;
+      place-items: center;
+    }
+
+    .bezel-ring {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: radial-gradient(circle, #171C33 62%, #0B0D18 100%);
+      border: 2px solid var(--border-strong);
+      box-shadow: 0 0 0 6px #0A0C16, 0 0 36px rgba(34, 211, 238, 0.14);
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      transition: box-shadow 180ms ease, border-color 180ms ease;
+    }
+
+    .bezel-ring.senbare-flash {
+      border-color: var(--rank-red);
+      box-shadow: 0 0 0 6px #180814, 0 0 60px rgba(255, 46, 99, 0.72);
+    }
+
+    .led-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .led-dot {
+      position: absolute;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #2C3559;
+      transform: translate(-50%, -50%);
+      transition: background 120ms, box-shadow 120ms;
+    }
+
+    .led-dot.lit-cyan {
+      background: var(--rank-blue);
+      box-shadow: 0 0 8px var(--rank-blue);
+    }
+
+    .led-dot.lit-gold {
+      background: var(--rank-gold);
+      box-shadow: 0 0 10px var(--rank-gold);
+    }
+
+    .led-dot.lit-red {
+      background: var(--rank-red);
+      box-shadow: 0 0 12px var(--rank-red);
+    }
+
+    canvas#wheelCanvas {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      display: block;
+    }
+
+    /* Pointer Needle */
+    .pointer {
+      position: absolute;
+      top: -6px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.85));
+    }
+
+    /* Action Footer (SPIN + Preview Demos) */
+    .stage-actions {
+      width: 100%;
+      max-width: 560px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .spin-row {
+      width: 100%;
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .spin-btn {
+      position: relative;
+      flex: 1;
+      max-width: 360px;
+      min-height: 62px;
+      border-radius: 16px;
+      border: 2px solid var(--rank-blue);
+      background: linear-gradient(180deg, #1E294D 0%, #10162B 100%);
+      box-shadow: 0 5px 0 #070A14, 0 0 24px rgba(34, 211, 238, 0.2);
+      cursor: pointer;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 20px;
+      user-select: none;
+      transition: transform 80ms ease, box-shadow 120ms ease, border-color 120ms ease;
+    }
+
+    .spin-btn:hover {
+      border-color: #7DD3FC;
+      box-shadow: 0 5px 0 #070A14, 0 0 32px rgba(34, 211, 238, 0.35);
+    }
+
+    .spin-btn:active, .spin-btn.charging {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #070A14, 0 0 34px rgba(255, 184, 0, 0.45);
+    }
+
+    .spin-charge-fill {
+      position: absolute;
+      inset: 0;
+      width: 0%;
+      opacity: 0.35;
+      pointer-events: none;
+      transition: width 60ms linear;
+    }
+
+    .spin-main-text {
+      position: relative;
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      line-height: 1.1;
+    }
+
+    .spin-sub-text {
+      position: relative;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .skip-btn {
+      min-width: 112px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 0 14px;
+    }
+
+    .skip-btn:hover { background: var(--bg-surface-hover); }
+
+    /* Mockup Effect Trigger Strip */
+    .preview-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(15, 18, 33, 0.85);
+      border: 1px dashed var(--border-strong);
+    }
+
+    .preview-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      align-self: center;
+      margin-right: 4px;
+    }
+
+    .demo-chip {
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .demo-chip:hover {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    /* Right Control Console */
+    .console {
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 8px 12px 0;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 10px 8px;
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+    }
+
+    .tab-btn[aria-selected="true"] {
+      color: var(--text-primary);
+      border-bottom-color: var(--rank-blue);
+    }
+
+    .console-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(7, 8, 15, 0.35);
+    }
+
+    .check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .ghost-btn {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .ghost-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
+
+    .item-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .item-row {
+      display: grid;
+      grid-template-columns: 14px minmax(0, 1fr) 54px 52px 32px;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      position: relative;
+    }
+
+    .item-row.is-ssr {
+      border-color: rgba(255, 184, 0, 0.65);
+      box-shadow: inset 3px 0 0 var(--rank-gold);
+    }
+
+    .color-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.28);
+    }
+
+    .item-input {
+      width: 100%;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      padding: 4px 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .item-input:focus {
+      background: var(--bg-stage);
+      border-color: var(--focus-ring);
+      outline: none;
+    }
+
+    .weight-input {
+      width: 100%;
+      background: var(--bg-stage);
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      padding: 4px 6px;
+      text-align: right;
+      font-family: var(--font-display);
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .ssr-btn {
+      height: 30px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-stage);
+      color: var(--text-muted);
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .ssr-btn.active {
+      background: var(--rank-gold);
+      border-color: var(--rank-gold);
+      color: #07080F;
+    }
+
+    .del-btn {
+      width: 32px;
+      height: 30px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .del-btn:hover { color: var(--rank-red); background: rgba(255,46,99,0.12); }
+
+    .console-footer {
+      padding: 12px 14px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: rgba(7, 8, 15, 0.45);
+    }
+
+    .add-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .add-input {
+      flex: 1;
+      height: 38px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-stage);
+      padding: 0 12px;
+      font-size: 13px;
+    }
+
+    .primary-sm {
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 6px;
+      border: none;
+      background: var(--rank-blue);
+      color: #07080F;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .io-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .io-row .ghost-btn { flex: 1; }
+
+    /* Overlays: Cut-in / Puchun / Result Modal */
+    .stage-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 60;
+      display: grid;
+      place-items: center;
+    }
+
+    .puchun-veil {
+      position: fixed;
+      inset: 0;
+      background: #020206;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 70;
+      display: grid;
+      place-items: center;
+      transition: opacity 120ms ease;
+    }
+
+    body.safe-mode .puchun-veil { transition: opacity 320ms ease; }
+    .puchun-veil.active { opacity: 0.94; }
+
+    .puchun-slit {
+      width: 100%;
+      padding: 14px 16px;
+      text-align: center;
+      background: var(--rank-rainbow);
+      transform: scaleY(0);
+      transition: transform 240ms cubic-bezier(.16, 1, .3, 1);
+      display: grid;
+      place-items: center;
+    }
+
+    .puchun-slit-inner {
+      display: inline-block;
+      padding: 8px 28px;
+      border-radius: 6px;
+      background: rgba(7, 8, 15, 0.9);
+      border: 2px solid #FFFFFF;
+      color: #FFFFFF;
+      font-family: var(--font-display);
+      font-size: clamp(1.6rem, 4.6vw, 3.1rem);
+      font-weight: 900;
+      letter-spacing: 0.14em;
+    }
+
+    .puchun-veil.reveal .puchun-slit { transform: scaleY(1); }
+
+    .cutin-band {
+      width: 120vw;
+      padding: 16px 24px;
+      text-align: center;
+      transform: rotate(-4deg) translateX(-110%);
+      opacity: 0;
+      border-top: 3px solid #FFF;
+      border-bottom: 3px solid #FFF;
+      background: linear-gradient(90deg, #07080F 0%, #D91E50 28%, #FF2E63 50%, #D91E50 72%, #07080F 100%);
+      box-shadow: 0 12px 48px rgba(255, 46, 99, 0.65);
+      transition: transform 280ms cubic-bezier(.16,1,.3,1), opacity 180ms ease;
+    }
+
+    .cutin-band.rainbow {
+      background: var(--rank-rainbow);
+      box-shadow: 0 12px 54px rgba(255, 184, 0, 0.7);
+    }
+
+    .cutin-band.show {
+      transform: rotate(-4deg) translateX(0);
+      opacity: 1;
+    }
+
+    body.safe-mode .cutin-band {
+      transform: none;
+      width: min(92vw, 680px);
+      border-radius: 12px;
+    }
+
+    .cutin-title {
+      display: inline-block;
+      padding: 4px 24px;
+      border-radius: 6px;
+      background: rgba(7, 8, 15, 0.72);
+      font-family: var(--font-display);
+      font-size: clamp(1.8rem, 4.6vw, 3.2rem);
+      font-weight: 900;
+      color: #FFFFFF;
+      text-shadow: 0 3px 0 #07080F;
+      letter-spacing: 0.08em;
+    }
+
+    .senbare-banner {
+      position: fixed;
+      top: 70px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      opacity: 0;
+      z-index: 65;
+      pointer-events: none;
+      padding: 8px 24px;
+      border-radius: 9999px;
+      background: #D91E50;
+      border: 2px solid #FFF;
+      color: #FFF;
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      box-shadow: 0 0 32px rgba(255, 46, 99, 0.85);
+      transition: opacity 140ms ease, transform 180ms ease;
+    }
+
+    .senbare-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Result Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 5, 12, 0.82);
+      z-index: 80;
+      display: none;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop.open { display: grid; }
+
+    .modal-card {
+      width: min(460px, 100%);
+      border-radius: 14px;
+      background: var(--bg-panel);
+      border: 2px solid var(--rank-gold);
+      box-shadow: 0 0 48px rgba(255, 184, 0, 0.35);
+      padding: 24px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .modal-rainbow-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 5px;
+      background: var(--rank-rainbow);
+    }
+
+    .modal-badge {
+      display: inline-block;
+      padding: 4px 14px;
+      border-radius: 9999px;
+      background: var(--rank-gold);
+      color: #07080F;
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      margin-bottom: 12px;
+    }
+
+    .modal-winner {
+      font-size: clamp(1.75rem, 4vw, 2.5rem);
+      font-weight: 900;
+      margin: 4px 0 8px;
+      line-height: 1.2;
+    }
+
+    .modal-meta {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 20px;
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .modal-primary {
+      height: 46px;
+      border-radius: 10px;
+      border: none;
+      background: var(--rank-gold);
+      color: #07080F;
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .modal-secondary-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .modal-secondary {
+      height: 40px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Mobile Responsive (< 1024px) */
+    @media (max-width: 1023px) {
+      .topbar {
+        height: auto;
+        flex-wrap: wrap;
+        padding: 10px 14px;
+        gap: 8px;
+      }
+      .topbar-controls {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .level-group {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .level-btn { flex: 1; text-align: center; }
+      .mockup-tag, .vol-wrap { display: none; }
+      .workspace {
+        grid-template-columns: 1fr;
+        padding-bottom: 92px;
+      }
+      .console {
+        border-left: none;
+        border-top: 1px solid var(--border-subtle);
+      }
+      .stage-actions {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        max-width: none;
+        background: rgba(15, 18, 33, 0.96);
+        border-top: 1px solid var(--border-strong);
+        padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+        z-index: 40;
+      }
+      .preview-strip { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="appShell" class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+          </svg>
+        </div>
+        <span class="brand-title">DOPAGAKI ROULETTE</span>
+        <span class="mockup-tag">Phase 2 Mockup</span>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="level-group" role="radiogroup" aria-label="ドパガキ度">
+          <button class="level-btn" role="radio" aria-checked="false" data-level="1">Lv.1 ライト</button>
+          <button class="level-btn" role="radio" aria-checked="true" data-level="2">Lv.2 ドパガキ</button>
+          <button class="level-btn" role="radio" aria-checked="false" data-level="3">Lv.3 脳破壊</button>
+        </div>
+
+        <button id="safeBtn" class="icon-toggle" aria-pressed="false" title="点滅・激しい揺れ軽減">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          <span id="safeText">セーフ: OFF</span>
+        </button>
+
+        <button id="muteBtn" class="icon-toggle" aria-pressed="false" aria-label="ミュート切替">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          </svg>
+          <span id="muteText">音ON</span>
+        </button>
+
+        <div class="vol-wrap" aria-label="音量調整">
+          <input class="vol-slider" type="range" min="0" max="100" value="60" aria-label="音量" />
+        </div>
+      </div>
+    </header>
+
+    <!-- Lv.3 Neon Ticker -->
+    <div class="ticker-bar" aria-hidden="true">
+      <div class="ticker-track">
+        DOPAGAKI OVERDRIVE ACTIVE // SSR期待度システム稼働中 // 長押しチャージで虹昇格を狙え // FEVER TIME 突入間近 // DOPAGAKI OVERDRIVE ACTIVE //
+      </div>
+    </div>
+
+    <!-- Main 2-Column Workspace -->
+    <main class="workspace">
+      <!-- Left Main Stage -->
+      <section class="stage" aria-label="ルーレットステージ">
+        <div class="hud-bar">
+          <div class="hud-box">
+            <span class="hud-label">COMBO</span>
+            <span class="hud-value combo">04</span>
+          </div>
+
+          <div class="hud-box">
+            <div class="fever-head">
+              <span class="hud-label">FEVER GAUGE</span>
+              <span class="hud-label" style="color: var(--rank-gold);">68%</span>
+            </div>
+            <div class="fever-track" role="progressbar" aria-valuenow="68" aria-valuemin="0" aria-valuemax="100">
+              <div class="fever-fill"></div>
+            </div>
+          </div>
+
+          <div class="hud-box">
+            <span class="hud-label">SSR 確率</span>
+            <span class="hud-value ssr">12.5%</span>
+          </div>
+        </div>
+
+        <div class="wheel-stage">
+          <div class="pointer" aria-hidden="true">
+            <svg width="34" height="38" viewBox="0 0 34 38">
+              <path d="M17 36 L3 6 Q17 0 31 6 Z" fill="#FFB800" stroke="#07080F" stroke-width="3" />
+              <circle cx="17" cy="11" r="4" fill="#07080F" />
+            </svg>
+          </div>
+
+          <div id="bezelRing" class="bezel-ring">
+            <div id="ledLayer" class="led-layer" aria-hidden="true"></div>
+            <canvas id="wheelCanvas" width="480" height="480"></canvas>
+          </div>
+        </div>
+
+        <div class="stage-actions">
+          <div class="spin-row">
+            <button id="spinBtn" class="spin-btn">
+              <div id="chargeFill" class="spin-charge-fill"></div>
+              <span id="spinMain" class="spin-main-text">PUSH / SPIN</span>
+              <span id="spinSub" class="spin-sub-text">クリック即回転 / 長押しでチャージ昇格</span>
+            </button>
+            <button class="skip-btn" type="button" title="回転中の演出スキップ（モック表示）">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polygon points="5 4 15 12 5 20 5 4"></polygon>
+                <line x1="19" y1="5" x2="19" y2="19"></line>
+              </svg>
+              <span>スキップ</span>
+            </button>
+          </div>
+
+          <div class="preview-strip" aria-label="Phase 2 演出プレビュー">
+            <span class="preview-label">演出プレビュー:</span>
+            <button class="demo-chip" id="demoSenbare" type="button">先バレ</button>
+            <button class="demo-chip" id="demoPuchun" type="button">プチュン</button>
+            <button class="demo-chip" id="demoCutinRed" type="button">激アツカットイン</button>
+            <button class="demo-chip" id="demoCutinRainbow" type="button">虹確定カットイン</button>
+            <button class="demo-chip" id="demoResult" type="button">SSR当選モーダル</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Control Console -->
+      <aside class="console" aria-label="ルーレット設定パネル">
+        <div class="tabs" role="tablist">
+          <button class="tab-btn" role="tab" aria-selected="true">項目 (6)</button>
+          <button class="tab-btn" role="tab" aria-selected="false">プリセット</button>
+          <button class="tab-btn" role="tab" aria-selected="false">履歴 (4)</button>
+        </div>
+
+        <div class="console-toolbar">
+          <label class="check-label">
+            <input type="checkbox" />
+            <span>当選後に自動除外</span>
+          </label>
+          <button class="ghost-btn" type="button">一括テキスト編集</button>
+        </div>
+
+        <div class="item-list" id="itemList"></div>
+
+        <div class="console-footer">
+          <div class="add-row">
+            <input class="add-input" type="text" placeholder="新しい項目名を入力（Enterで追加）" />
+            <button class="primary-sm" type="button">追加</button>
+          </div>
+          <div class="io-row">
+            <button class="ghost-btn" type="button">JSON エクスポート</button>
+            <button class="ghost-btn" type="button">JSON インポート</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Overlays -->
+  <div id="senbareBanner" class="senbare-banner" aria-live="polite">先バレ発生!! 激アツ!!</div>
+
+  <div class="stage-overlay" aria-hidden="true">
+    <div id="cutinBand" class="cutin-band">
+      <div id="cutinTitle" class="cutin-title">激アツ!!</div>
+    </div>
+  </div>
+
+  <div id="puchunVeil" class="puchun-veil" aria-hidden="true">
+    <div class="puchun-slit"><span class="puchun-slit-inner">神域突入 // SSR確定</span></div>
+  </div>
+
+  <!-- Result Modal -->
+  <div id="resultModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalWinner">
+    <div class="modal-card">
+      <div class="modal-rainbow-bar"></div>
+      <div class="modal-badge">SSR 確定 // 復活逆転!!</div>
+      <h2 id="modalWinner" class="modal-winner">★ 焼肉（特上カルビ）</h2>
+      <p class="modal-meta">演出ランク: REVIVAL / 現在のコンボ: 05 / FEVER 88%</p>
+      <div class="modal-actions">
+        <button id="closeAndSpin" class="modal-primary" type="button">もう一回回す（Space）</button>
+        <div class="modal-secondary-row">
+          <button id="excludeAndClose" class="modal-secondary" type="button">この項目を除外</button>
+          <button id="closeModal" class="modal-secondary" type="button">閉じる（Esc）</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const mockItems = [
+      { label: '焼肉（特上）', weight: 1, isSsr: true, color: '#F59E0B' },
+      { label: 'ラーメン', weight: 2, isSsr: false, color: '#0EA5E9' },
+      { label: '寿司', weight: 1, isSsr: false, color: '#E11D74' },
+      { label: 'カレー', weight: 2, isSsr: false, color: '#7C3AED' },
+      { label: 'ハンバーガー', weight: 1, isSsr: false, color: '#10B981' },
+      { label: 'コンビニ飯', weight: 1, isSsr: false, color: '#EA580C' },
+    ];
+
+    // Draw Roulette Canvas
+    const canvas = document.getElementById('wheelCanvas');
+    const ctx = canvas.getContext('2d');
+    let wheelAngle = -Math.PI / 2;
+
+    function drawWheel() {
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const r = w / 2 - 4;
+      const total = mockItems.reduce((s, x) => s + x.weight, 0);
+
+      ctx.clearRect(0, 0, w, h);
+      let start = wheelAngle;
+
+      mockItems.forEach((item) => {
+        const slice = (item.weight / total) * Math.PI * 2;
+        const end = start + slice;
+
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, start, end);
+        ctx.closePath();
+
+        if (item.isSsr) {
+          const grad = ctx.createRadialGradient(cx, cy, 20, cx, cy, r);
+          grad.addColorStop(0, '#FDE047');
+          grad.addColorStop(1, '#D97706');
+          ctx.fillStyle = grad;
+        } else {
+          ctx.fillStyle = item.color;
+        }
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#07080F';
+        ctx.stroke();
+
+        // Label
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(start + slice / 2);
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.font = '800 20px "Noto Sans JP", sans-serif';
+        const text = (item.isSsr ? '★ ' : '') + item.label;
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = 'rgba(7, 8, 15, 0.9)';
+        ctx.strokeText(text, r - 22, 0);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(text, r - 22, 0);
+        ctx.restore();
+
+        start = end;
+      });
+
+      // Center Hub
+      ctx.beginPath();
+      ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+      ctx.fillStyle = '#0F1221';
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#4A588E';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+      ctx.fillStyle = '#22D3EE';
+      ctx.fill();
+    }
+
+    // Build 24 LEDs around bezel
+    const ledLayer = document.getElementById('ledLayer');
+    const leds = [];
+    for (let i = 0; i < 24; i++) {
+      const dot = document.createElement('div');
+      dot.className = 'led-dot' + (i % 3 === 0 ? ' lit-cyan' : '');
+      const deg = (i / 24) * Math.PI * 2 - Math.PI / 2;
+      dot.style.left = `${50 + Math.cos(deg) * 48.2}%`;
+      dot.style.top = `${50 + Math.sin(deg) * 48.2}%`;
+      ledLayer.appendChild(dot);
+      leds.push(dot);
+    }
+
+    // Render Right Item List
+    const itemList = document.getElementById('itemList');
+    mockItems.forEach((item) => {
+      const row = document.createElement('div');
+      row.className = 'item-row' + (item.isSsr ? ' is-ssr' : '');
+      row.innerHTML = `
+        <span class="color-dot" style="background:${item.color}"></span>
+        <input class="item-input" value="${item.label}" aria-label="項目名" />
+        <input class="weight-input" type="number" min="1" max="100" value="${item.weight}" aria-label="重み" />
+        <button class="ssr-btn ${item.isSsr ? 'active' : ''}" type="button" aria-pressed="${item.isSsr}">★SSR</button>
+        <button class="del-btn" type="button" aria-label="項目を削除">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      `;
+      itemList.appendChild(row);
+    });
+
+    drawWheel();
+
+    // Level Switch
+    const appShell = document.getElementById('appShell');
+    document.querySelectorAll('.level-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.level-btn').forEach((b) => b.setAttribute('aria-checked', 'false'));
+        btn.setAttribute('aria-checked', 'true');
+        appShell.classList.toggle('level-3', btn.dataset.level === '3');
+      });
+    });
+
+    // Safe Mode & Mute (with prefers-reduced-motion auto-detection)
+    const safeBtn = document.getElementById('safeBtn');
+    const safeText = document.getElementById('safeText');
+    function applySafeMode(enabled) {
+      safeBtn.setAttribute('aria-pressed', String(enabled));
+      safeBtn.classList.toggle('safe-active', enabled);
+      document.body.classList.toggle('safe-mode', enabled);
+      safeText.textContent = enabled ? 'セーフ: ON' : 'セーフ: OFF';
+    }
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      applySafeMode(true);
+    }
+    safeBtn.addEventListener('click', () => {
+      applySafeMode(safeBtn.getAttribute('aria-pressed') !== 'true');
+    });
+
+    const muteBtn = document.getElementById('muteBtn');
+    const muteText = document.getElementById('muteText');
+    muteBtn.addEventListener('click', () => {
+      const next = muteBtn.getAttribute('aria-pressed') !== 'true';
+      muteBtn.setAttribute('aria-pressed', String(next));
+      muteBtn.classList.toggle('mute-active', next);
+      muteText.textContent = next ? 'ミュート' : '音ON';
+    });
+
+    // Hold-to-Charge Demo
+    const spinBtn = document.getElementById('spinBtn');
+    const chargeFill = document.getElementById('chargeFill');
+    const spinMain = document.getElementById('spinMain');
+    const spinSub = document.getElementById('spinSub');
+    let chargeTimer = null;
+    let chargeVal = 0;
+
+    const chargeTiers = [
+      { min: 0, color: '#22D3EE', label: 'CHARGE LV.1 // BLUE' },
+      { min: 25, color: '#22C55E', label: 'CHARGE LV.2 // GREEN' },
+      { min: 50, color: '#FF2E63', label: 'CHARGE LV.3 // RED HOT' },
+      { min: 75, color: '#FFB800', label: 'CHARGE LV.4 // GOLD' },
+      { min: 95, color: 'linear-gradient(90deg,#FF2E63,#FFB800,#22C55E,#22D3EE,#A855F7)', label: 'MAX OVERDRIVE // RAINBOW!!' },
+    ];
+
+    function startCharge() {
+      chargeVal = 8;
+      spinBtn.classList.add('charging');
+      clearInterval(chargeTimer);
+      chargeTimer = setInterval(() => {
+        chargeVal = Math.min(100, chargeVal + 4);
+        const tier = [...chargeTiers].reverse().find((t) => chargeVal >= t.min);
+        chargeFill.style.width = `${chargeVal}%`;
+        chargeFill.style.background = tier.color;
+        spinBtn.style.borderColor = chargeVal >= 95 ? '#FFB800' : tier.color;
+        spinMain.textContent = chargeVal >= 95 ? 'RAINBOW MAX!!' : `CHARGING ${chargeVal}%`;
+        spinSub.textContent = tier.label;
+      }, 45);
+    }
+
+    function releaseCharge() {
+      if (!chargeTimer) return;
+      clearInterval(chargeTimer);
+      chargeTimer = null;
+      spinBtn.classList.remove('charging');
+      chargeFill.style.width = '0%';
+      spinBtn.style.borderColor = '';
+      spinMain.textContent = 'PUSH / SPIN';
+      spinSub.textContent = 'クリック即回転 / 長押しでチャージ昇格';
+      // Quick preview rotation
+      let steps = 0;
+      const anim = () => {
+        wheelAngle += 0.24 * (1 - steps / 45);
+        drawWheel();
+        steps++;
+        if (steps < 45) requestAnimationFrame(anim);
+      };
+      requestAnimationFrame(anim);
+    }
+
+    spinBtn.addEventListener('pointerdown', startCharge);
+    window.addEventListener('pointerup', releaseCharge);
+
+    // Effect Previews
+    function triggerShake() {
+      appShell.classList.remove('shaking');
+      void appShell.offsetWidth;
+      appShell.classList.add('shaking');
+    }
+
+    document.getElementById('demoSenbare').addEventListener('click', () => {
+      const bezel = document.getElementById('bezelRing');
+      const banner = document.getElementById('senbareBanner');
+      bezel.classList.add('senbare-flash');
+      banner.classList.add('show');
+      leds.forEach((d) => { d.className = 'led-dot lit-red'; });
+      triggerShake();
+      setTimeout(() => {
+        bezel.classList.remove('senbare-flash');
+        banner.classList.remove('show');
+        leds.forEach((d, i) => { d.className = 'led-dot' + (i % 3 === 0 ? ' lit-cyan' : ''); });
+      }, 1100);
+    });
+
+    document.getElementById('demoPuchun').addEventListener('click', () => {
+      const veil = document.getElementById('puchunVeil');
+      veil.classList.add('active');
+      setTimeout(() => veil.classList.add('reveal'), 420);
+      setTimeout(() => {
+        veil.classList.remove('reveal', 'active');
+      }, 1500);
+    });
+
+    function showCutin(text, rainbow) {
+      const band = document.getElementById('cutinBand');
+      const title = document.getElementById('cutinTitle');
+      title.textContent = text;
+      band.classList.toggle('rainbow', rainbow);
+      band.classList.add('show');
+      triggerShake();
+      setTimeout(() => band.classList.remove('show'), 1050);
+    }
+
+    document.getElementById('demoCutinRed').addEventListener('click', () => showCutin('激アツ!! EXPECT UP', false));
+    document.getElementById('demoCutinRainbow').addEventListener('click', () => showCutin('確定!! SSR 降臨', true));
+
+    const modal = document.getElementById('resultModal');
+    const closeAndSpinBtn = document.getElementById('closeAndSpin');
+    document.getElementById('demoResult').addEventListener('click', () => {
+      modal.classList.add('open');
+      closeAndSpinBtn.focus();
+    });
+    ['closeModal', 'closeAndSpin', 'excludeAndClose'].forEach((id) => {
+      document.getElementById(id).addEventListener('click', () => modal.classList.remove('open'));
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') modal.classList.remove('open');
+    });
+  </script>
+</body>
+</html>
