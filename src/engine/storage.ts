@@ -107,6 +107,7 @@ const VALID_EFFECT_RANKS: ReadonlySet<string> = new Set([
   'NORMAL',
   'CHANCE',
   'SUPER_HOT',
+  'PROMOTION',
   'KAKUTEI',
   'REVIVAL',
 ]);

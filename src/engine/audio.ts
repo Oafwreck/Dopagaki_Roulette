@@ -1,4 +1,4 @@
-import type { ChargeRank, CutinTier } from '../types/roulette';
+import type { ChargeRank, CutinTier, OrbTier } from '../types/roulette';
 
 class DopagakiAudioEngine {
   private ctx: AudioContext | null = null;
@@ -77,7 +77,7 @@ class DopagakiAudioEngine {
     osc.stop(now + duration + 0.02);
   }
 
-  private playNoiseBurst(duration: number, gainPeak = 0.14, delay = 0): void {
+  private playNoiseBurst(duration: number, gainPeak = 0.14, delay = 0, filterFreq = 2200): void {
     if (this.muted || this.volume <= 0) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
@@ -95,7 +95,7 @@ class DopagakiAudioEngine {
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(2200, now);
+    filter.frequency.setValueAtTime(filterFreq, now);
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(gainPeak, now);
@@ -119,8 +119,8 @@ class DopagakiAudioEngine {
   }
 
   public playChargeTick(chargeLevel: number): void {
-    const baseFreq = 260 + chargeLevel * 7.2;
-    this.playTone(baseFreq, 0.055, 'sawtooth', 0.08, 0, baseFreq * 1.12);
+    const baseFreq = 240 + chargeLevel * 7.8;
+    this.playTone(baseFreq, 0.06, 'sawtooth', 0.08, 0, baseFreq * 1.15);
   }
 
   public playChargeRankUp(rank: ChargeRank): void {
@@ -131,42 +131,75 @@ class DopagakiAudioEngine {
       gold: [784, 1046, 1318],
       rainbow: [880, 1174, 1568, 2093],
     };
-    const notes = rankFreqs[rank];
-    notes.forEach((f, idx) => {
+    rankFreqs[rank].forEach((f, idx) => {
       this.playTone(f, 0.14, 'triangle', 0.15, idx * 0.045);
     });
   }
 
-  public playPegTick(speedRatio: number): void {
-    const clamped = Math.max(0.1, Math.min(1, speedRatio));
-    const freq = 620 + clamped * 520;
-    this.playTone(freq, 0.032, 'square', 0.075, 0, freq * 0.62);
+  public playSummonLaunch(): void {
+    // 召喚ポータル起動ライザー
+    this.playTone(180, 0.42, 'sawtooth', 0.13, 0, 960);
+    this.playTone(360, 0.36, 'triangle', 0.12, 0.08, 1440);
+    this.playNoiseBurst(0.24, 0.1, 0.05, 1600);
+  }
+
+  public playOrbImpact(tier: OrbTier): void {
+    // 光球オーブ着弾インパクト
+    this.playTone(120, 0.24, 'sine', 0.28, 0, 38);
+    this.playNoiseBurst(0.16, 0.18, 0, 1200);
+    if (tier === 'rainbow') {
+      [784, 1046, 1318, 1568].forEach((f, i) => {
+        this.playTone(f, 0.3, 'triangle', 0.16, 0.04 + i * 0.04);
+      });
+    } else if (tier === 'gold') {
+      this.playTone(659, 0.22, 'triangle', 0.16, 0.03, 988);
+    } else {
+      this.playTone(440, 0.18, 'sine', 0.14, 0.03, 554);
+    }
+  }
+
+  public playOrbPromote(): void {
+    // バキッ！雷撃＋虹昇格
+    this.playNoiseBurst(0.22, 0.25, 0, 4200);
+    this.playTone(220, 0.18, 'sawtooth', 0.2, 0.02, 1680);
+    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093].forEach((f, i) => {
+      this.playTone(f, 0.34, 'triangle', 0.17, 0.12 + i * 0.045);
+    });
+  }
+
+  public playTenPullShower(count: number): void {
+    const n = Math.min(10, Math.max(1, count));
+    for (let i = 0; i < n; i += 1) {
+      const f = 520 + i * 75;
+      this.playTone(f, 0.11, 'triangle', 0.11, i * 0.055, f * 1.3);
+    }
+  }
+
+  public playCardFlip(isSsr: boolean): void {
+    this.playNoiseBurst(0.07, 0.1, 0, 3200);
+    if (isSsr) {
+      this.playWinSsr();
+    } else {
+      this.playTone(587, 0.12, 'triangle', 0.14, 0, 880);
+    }
   }
 
   public playSenbare(): void {
-    // キュイン系高音フラッシュSE
     this.playTone(1318, 0.09, 'sine', 0.24, 0, 2637);
     this.playTone(1975, 0.22, 'triangle', 0.22, 0.07, 3136);
     this.playTone(2637, 0.26, 'sine', 0.18, 0.13, 3520);
   }
 
   public playPuchun(): void {
-    // 電源断ドロップ音
     this.playTone(480, 0.22, 'sawtooth', 0.24, 0, 36);
     this.playNoiseBurst(0.12, 0.18, 0.02);
   }
 
   public playPuchunReveal(): void {
-    // 神域突入コード
     const chord = [523.25, 659.25, 783.99, 1046.5, 1318.5];
     chord.forEach((freq, idx) => {
       this.playTone(freq, 0.55, 'triangle', 0.16, idx * 0.045);
     });
-  }
-
-  public playHeartbeat(): void {
-    this.playTone(72, 0.12, 'sine', 0.26, 0, 42);
-    this.playTone(62, 0.14, 'sine', 0.2, 0.15, 38);
   }
 
   public playCutin(tier: CutinTier): void {
@@ -183,28 +216,27 @@ class DopagakiAudioEngine {
   }
 
   public playRevival(): void {
-    // 復活逆転サイレン＆衝撃
-    this.playNoiseBurst(0.18, 0.22, 0);
-    this.playTone(320, 0.36, 'sawtooth', 0.2, 0.04, 1280);
+    this.playNoiseBurst(0.2, 0.24, 0, 3400);
+    this.playTone(320, 0.36, 'sawtooth', 0.2, 0.04, 1320);
     this.playTone(640, 0.36, 'triangle', 0.18, 0.16, 1760);
   }
 
   public playWinNormal(): void {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((f, idx) => {
-      this.playTone(f, 0.22, 'triangle', 0.17, idx * 0.08);
+      this.playTone(f, 0.22, 'triangle', 0.17, idx * 0.075);
     });
-    this.playNoiseBurst(0.16, 0.12, 0.18);
+    this.playNoiseBurst(0.14, 0.11, 0.16);
   }
 
   public playWinSsr(): void {
     const arp = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093.0];
     arp.forEach((f, idx) => {
-      this.playTone(f, 0.32, 'triangle', 0.18, idx * 0.06);
-      this.playTone(f * 0.5, 0.35, 'sawtooth', 0.07, idx * 0.06);
+      this.playTone(f, 0.32, 'triangle', 0.18, idx * 0.055);
+      this.playTone(f * 0.5, 0.35, 'sawtooth', 0.07, idx * 0.055);
     });
-    this.playNoiseBurst(0.28, 0.18, 0.12);
-    this.playNoiseBurst(0.32, 0.15, 0.36);
+    this.playNoiseBurst(0.28, 0.18, 0.1);
+    this.playNoiseBurst(0.32, 0.15, 0.34);
   }
 }
 

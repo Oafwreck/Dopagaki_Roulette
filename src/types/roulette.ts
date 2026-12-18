@@ -4,16 +4,28 @@ export type ChargeRank = 'blue' | 'green' | 'red' | 'gold' | 'rainbow';
 
 export type CutinTier = 'none' | 'blue' | 'green' | 'red' | 'gold' | 'rainbow';
 
-export type EffectRank = 'NORMAL' | 'CHANCE' | 'SUPER_HOT' | 'KAKUTEI' | 'REVIVAL';
+export type EffectRank =
+  | 'NORMAL'
+  | 'CHANCE'
+  | 'SUPER_HOT'
+  | 'PROMOTION'
+  | 'KAKUTEI'
+  | 'REVIVAL';
 
-export type SpinPhase =
+export type OrbTier = 'blue' | 'gold' | 'rainbow';
+
+export type PullMode = 'single' | 'ten';
+
+export type GachaPhase =
   | 'IDLE'
   | 'CHARGING'
   | 'PRE_NOTICE'
-  | 'SPINNING'
-  | 'SLOWDOWN'
-  | 'FAKE_STOP'
-  | 'REVIVAL_SPIN'
+  | 'SUMMONING'
+  | 'ORB_IMPACT'
+  | 'ORB_PROMOTING'
+  | 'FAKE_REVEAL'
+  | 'REVIVAL'
+  | 'TEN_PULL_GRID'
   | 'RESULT';
 
 export interface RouletteItem {
@@ -57,18 +69,21 @@ export interface AppSettings {
   autoExclude: boolean;
 }
 
-export interface WheelSegment {
+export interface GachaPullSlot {
+  slotIndex: number;
   item: RouletteItem;
-  startAngle: number;
-  endAngle: number;
-  spanAngle: number;
-  probability: number;
+  initialOrb: OrbTier;
+  finalOrb: OrbTier;
+  promotesOnReveal: boolean;
+  revealed: boolean;
 }
 
-export interface SpinPlan {
-  winner: RouletteItem;
-  winnerIndex: number;
-  hasAnySsr: boolean;
+export interface GachaPlan {
+  mode: PullMode;
+  slots: GachaPullSlot[];
+  hasAnySsrConfigured: boolean;
+  hasSsrWin: boolean;
+  ssrWinCount: number;
   chargeLevel: number;
   chargeRank: ChargeRank;
   effectRank: EffectRank;
@@ -76,11 +91,9 @@ export interface SpinPlan {
   puchun: boolean;
   cutinTier: CutinTier;
   cutinText: string;
-  heartbeatSlowdown: boolean;
+  singlePromotesOrb: boolean;
   revival: boolean;
-  startAngleRad: number;
-  targetAngleRad: number;
-  fakeStopAngleRad: number | null;
+  fakeItem: RouletteItem | null;
 }
 
 export interface PersistedStateV1 {

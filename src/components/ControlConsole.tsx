@@ -124,7 +124,7 @@ export const ControlConsole: React.FC<ControlConsoleProps> = ({
   };
 
   return (
-    <aside className="console" aria-label="ルーレット設定パネル">
+    <aside className="console" aria-label="ガチャ排出設定パネル">
       {notice && (
         <div
           className={`alert-banner ${notice.type === 'info' ? 'info' : ''}`}
@@ -571,8 +571,8 @@ export const ControlConsole: React.FC<ControlConsoleProps> = ({
           <div className="console-body">
             {history.length === 0 ? (
               <div className="empty-box">
-                まだ抽選履歴がありません。<br />
-                PUSH / SPIN を押して最初の抽選を始めましょう。
+                まだ召喚履歴がありません。<br />
+                1回召喚または10連召喚を押して最初のガチャを始めましょう。
               </div>
             ) : (
               history.map((entry) => {

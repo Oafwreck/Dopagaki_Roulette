@@ -33,7 +33,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="brand-mark">
           <BoltIcon size={16} />
         </div>
-        <span className="brand-title">DOPAGAKI ROULETTE</span>
+        <span className="brand-title">DOPAGAKI GACHA</span>
         {feverRemaining > 0 && (
           <span className="fever-pill">FEVER 残り{feverRemaining}回</span>
         )}

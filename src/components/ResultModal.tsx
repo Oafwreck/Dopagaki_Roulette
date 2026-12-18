@@ -8,17 +8,19 @@ interface ResultModalProps {
   feverGauge: number;
   canSpinAgain: boolean;
   canExcludeWinner: boolean;
-  onSpinAgain: () => void;
+  onPullSingleAgain: () => void;
+  onPullTenAgain: () => void;
   onExcludeAndClose: () => void;
   onClose: () => void;
 }
 
 const EFFECT_LABEL: Record<EffectRank, string> = {
-  NORMAL: 'NORMAL',
+  NORMAL: 'NORMAL SUMMON',
   CHANCE: 'CHANCE',
-  SUPER_HOT: '激アツ!!',
-  KAKUTEI: 'SSR 確定!!',
-  REVIVAL: '復活逆転!!',
+  SUPER_HOT: '激アツ召喚!!',
+  PROMOTION: '虹オーブ大昇格!!',
+  KAKUTEI: 'SSR 確定降臨!!',
+  REVIVAL: '復活書き換え逆転!!',
 };
 
 export const ResultModal: React.FC<ResultModalProps> = ({
@@ -28,7 +30,8 @@ export const ResultModal: React.FC<ResultModalProps> = ({
   feverGauge,
   canSpinAgain,
   canExcludeWinner,
-  onSpinAgain,
+  onPullSingleAgain,
+  onPullTenAgain,
   onExcludeAndClose,
   onClose,
 }) => {
@@ -39,8 +42,8 @@ export const ResultModal: React.FC<ResultModalProps> = ({
   }, []);
 
   const badgeText = winner.isSsr
-    ? `SSR 確定 // ${EFFECT_LABEL[effectRank]}`
-    : `RESULT // ${EFFECT_LABEL[effectRank]}`;
+    ? `★ SSR // ${EFFECT_LABEL[effectRank]}`
+    : `${EFFECT_LABEL[effectRank]}`;
 
   return (
     <div
@@ -52,26 +55,43 @@ export const ResultModal: React.FC<ResultModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className={`modal-card ${winner.isSsr ? 'ssr' : ''}`}>
+      <div className={`holo-card-modal ${winner.isSsr ? 'ssr' : ''}`}>
+        <div className="holo-shimmer" aria-hidden="true" />
         <div className="modal-top-bar" aria-hidden="true" />
-        <div className="modal-badge">{badgeText}</div>
-        <h2 id="result-winner-heading" className="modal-winner">
-          {winner.isSsr ? `★ ${winner.label}` : winner.label}
-        </h2>
-        <p className="modal-meta">
-          演出ランク: {effectRank} / COMBO: {String(combo).padStart(2, '0')} / FEVER {feverGauge}%
-        </p>
+
+        <div className="holo-card-frame" style={{ borderColor: winner.isSsr ? undefined : winner.color }}>
+          <div className="modal-badge">{badgeText}</div>
+          <div className="holo-emblem" style={{ background: winner.isSsr ? undefined : winner.color }}>
+            {winner.isSsr ? 'SSR' : 'GET'}
+          </div>
+          <h2 id="result-winner-heading" className="modal-winner">
+            {winner.isSsr ? `★ ${winner.label}` : winner.label}
+          </h2>
+          <p className="modal-meta">
+            演出: {effectRank} / COMBO {String(combo).padStart(2, '0')} / FEVER {feverGauge}%
+          </p>
+        </div>
 
         <div className="modal-actions">
-          <button
-            ref={primaryRef}
-            type="button"
-            className="modal-primary"
-            disabled={!canSpinAgain}
-            onClick={onSpinAgain}
-          >
-            {canSpinAgain ? 'もう一回回す（Space）' : '有効項目が不足しています'}
-          </button>
+          <div className="modal-primary-row">
+            <button
+              ref={primaryRef}
+              type="button"
+              className="modal-primary"
+              disabled={!canSpinAgain}
+              onClick={onPullSingleAgain}
+            >
+              {canSpinAgain ? 'もう1回召喚 (Space)' : '有効項目不足'}
+            </button>
+            <button
+              type="button"
+              className="modal-ten-btn"
+              disabled={!canSpinAgain}
+              onClick={onPullTenAgain}
+            >
+              10連召喚
+            </button>
+          </div>
 
           <div className="modal-secondary-row">
             <button

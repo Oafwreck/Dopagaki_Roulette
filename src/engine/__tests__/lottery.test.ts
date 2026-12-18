@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildWheelSegments,
-  createSpinPlan,
+  createGachaPlan,
   formatBulkItemsText,
-  getSegmentAtWheelAngle,
   parseBulkItemsText,
+  TEN_PULL_COUNT,
 } from '../lottery';
 import type { RouletteItem } from '../../types/roulette';
 
@@ -22,25 +21,26 @@ const sampleItems: RouletteItem[] = [
   { id: 'n-2', label: 'カレー', weight: 6, isSsr: false, color: '#7C3AED', enabled: true },
 ];
 
-describe('lottery engine', () => {
-  it('respects weighted probability distribution over 20,000 draws regardless of charge', () => {
+describe('gacha lottery engine', () => {
+  it('respects weighted probability distribution over 20,000 single draws regardless of charge', () => {
     const rng = createSeededRng(42);
     const counts: Record<string, number> = { 'ssr-1': 0, 'n-1': 0, 'n-2': 0 };
     const trials = 20000;
 
     for (let i = 0; i < trials; i += 1) {
-      const plan = createSpinPlan({
+      const plan = createGachaPlan({
         items: sampleItems,
-        currentAngleRad: 0,
+        mode: 'single',
+        autoExclude: false,
         chargeLevel: i % 2 === 0 ? 100 : 0,
         level: 3,
         feverActive: i % 3 === 0,
         rng,
       });
-      counts[plan.winner.id] += 1;
+      expect(plan.slots).toHaveLength(1);
+      counts[plan.slots[0].item.id] += 1;
     }
 
-    // Expected: 10%, 30%, 60%
     expect(counts['ssr-1'] / trials).toBeGreaterThan(0.085);
     expect(counts['ssr-1'] / trials).toBeLessThan(0.115);
     expect(counts['n-1'] / trials).toBeGreaterThan(0.28);
@@ -49,64 +49,83 @@ describe('lottery engine', () => {
     expect(counts['n-2'] / trials).toBeLessThan(0.62);
   });
 
-  it('never fires SSR-guaranteed effects (puchun / revival / rainbow cutin) on NORMAL wins', () => {
+  it('never fires SSR-guaranteed effects (puchun / revival / rainbow orb or cutin) on non-SSR pulls', () => {
     const rng = createSeededRng(1337);
-    let normalCount = 0;
+    let nonSsrDraws = 0;
     let ssrGuaranteedSeen = 0;
 
-    for (let i = 0; i < 5000; i += 1) {
-      const plan = createSpinPlan({
+    for (let i = 0; i < 4000; i += 1) {
+      const mode = i % 4 === 0 ? 'ten' : 'single';
+      const plan = createGachaPlan({
         items: sampleItems,
-        currentAngleRad: i * 0.37,
+        mode,
+        autoExclude: false,
         chargeLevel: 100,
         level: 3,
         feverActive: true,
         rng,
       });
-      if (!plan.winner.isSsr) {
-        normalCount += 1;
+
+      if (!plan.hasSsrWin) {
+        nonSsrDraws += 1;
         expect(plan.puchun).toBe(false);
         expect(plan.revival).toBe(false);
+        expect(plan.singlePromotesOrb).toBe(false);
         expect(plan.cutinTier).not.toBe('rainbow');
-      } else if (plan.puchun || plan.revival || plan.cutinTier === 'rainbow') {
-        ssrGuaranteedSeen += 1;
+        plan.slots.forEach((slot) => {
+          expect(slot.initialOrb).not.toBe('rainbow');
+          expect(slot.finalOrb).not.toBe('rainbow');
+          expect(slot.promotesOnReveal).toBe(false);
+        });
+      } else {
+        if (plan.puchun || plan.revival || plan.singlePromotesOrb || plan.cutinTier === 'rainbow') {
+          ssrGuaranteedSeen += 1;
+        }
+        plan.slots.forEach((slot) => {
+          if (slot.item.isSsr) {
+            expect(slot.finalOrb).toBe('rainbow');
+          } else {
+            expect(slot.finalOrb).not.toBe('rainbow');
+            expect(slot.promotesOnReveal).toBe(false);
+          }
+        });
       }
     }
 
-    expect(normalCount).toBeGreaterThan(3000);
+    expect(nonSsrDraws).toBeGreaterThan(2000);
     expect(ssrGuaranteedSeen).toBeGreaterThan(100);
   });
 
-  it('lands accurately inside the winner segment and fakes neighbor segment on revival', () => {
+  it('supports 10-pull with and without autoExclude cleanly', () => {
     const rng = createSeededRng(2026);
-    const segments = buildWheelSegments(sampleItems);
-    let revivalChecked = 0;
+    // Without autoExclude: always draws 10 even with 3 items
+    const repeatPlan = createGachaPlan({
+      items: sampleItems,
+      mode: 'ten',
+      autoExclude: false,
+      chargeLevel: 50,
+      level: 2,
+      feverActive: false,
+      rng,
+    });
+    expect(repeatPlan.slots).toHaveLength(TEN_PULL_COUNT);
 
-    for (let i = 0; i < 1200; i += 1) {
-      const plan = createSpinPlan({
-        items: sampleItems,
-        currentAngleRad: i * 1.13,
-        chargeLevel: 50,
-        level: 2,
-        feverActive: false,
-        rng,
-      });
-
-      const landed = getSegmentAtWheelAngle(segments, plan.targetAngleRad);
-      expect(landed?.item.id).toBe(plan.winner.id);
-
-      if (plan.revival && plan.fakeStopAngleRad !== null) {
-        revivalChecked += 1;
-        const fakeLanded = getSegmentAtWheelAngle(segments, plan.fakeStopAngleRad);
-        expect(fakeLanded?.item.id).not.toBe(plan.winner.id);
-        expect(plan.targetAngleRad).toBeGreaterThan(plan.fakeStopAngleRad);
-      }
-    }
-
-    expect(revivalChecked).toBeGreaterThan(5);
+    // With autoExclude: draws unique items up to available pool size
+    const uniquePlan = createGachaPlan({
+      items: sampleItems,
+      mode: 'ten',
+      autoExclude: true,
+      chargeLevel: 50,
+      level: 2,
+      feverActive: false,
+      rng,
+    });
+    expect(uniquePlan.slots).toHaveLength(sampleItems.length);
+    const uniqueIds = new Set(uniquePlan.slots.map((s) => s.item.id));
+    expect(uniqueIds.size).toBe(sampleItems.length);
   });
 
-  it('disables puchun and revival when no SSR items exist', () => {
+  it('disables SSR-specific guarantees when no SSR items are configured', () => {
     const rng = createSeededRng(99);
     const normalOnly: RouletteItem[] = [
       { id: 'a', label: 'A', weight: 1, isSsr: false, color: '#0EA5E9', enabled: true },
@@ -114,17 +133,19 @@ describe('lottery engine', () => {
     ];
 
     for (let i = 0; i < 300; i += 1) {
-      const plan = createSpinPlan({
+      const plan = createGachaPlan({
         items: normalOnly,
-        currentAngleRad: 0,
+        mode: i % 2 === 0 ? 'single' : 'ten',
+        autoExclude: false,
         chargeLevel: 100,
         level: 3,
         feverActive: true,
         rng,
       });
-      expect(plan.hasAnySsr).toBe(false);
+      expect(plan.hasAnySsrConfigured).toBe(false);
       expect(plan.puchun).toBe(false);
       expect(plan.revival).toBe(false);
+      expect(plan.singlePromotesOrb).toBe(false);
       expect(plan.cutinTier).not.toBe('rainbow');
     }
   });

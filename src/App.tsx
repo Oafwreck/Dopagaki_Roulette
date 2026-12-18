@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ControlConsole } from './components/ControlConsole';
 import { EffectOverlays } from './components/EffectOverlays';
+import { GachaPortal } from './components/GachaPortal';
 import { SkipForwardIcon } from './components/Icons';
 import { ParticleCanvas } from './components/ParticleCanvas';
 import { ResultModal } from './components/ResultModal';
-import { RouletteWheel } from './components/RouletteWheel';
+import { TenPullGrid } from './components/TenPullGrid';
 import { TopBar } from './components/TopBar';
 import {
   createItemId,
@@ -13,12 +14,12 @@ import {
 } from './data/presets';
 import { audioEngine } from './engine/audio';
 import {
-  buildWheelSegments,
-  createSpinPlan,
+  createGachaPlan,
+  getActiveItems,
   getChargeRank,
-  getSegmentAtWheelAngle,
   MAX_ITEMS,
   MIN_ENABLED_ITEMS,
+  TEN_PULL_COUNT,
 } from './engine/lottery';
 import {
   loadPersistedState,
@@ -32,34 +33,26 @@ import type {
   ChargeRank,
   CutinTier,
   DopagakiLevel,
+  GachaPhase,
+  GachaPlan,
+  GachaPullSlot,
   HistoryEntry,
+  OrbTier,
+  PullMode,
   RouletteItem,
   RoulettePreset,
-  SpinPhase,
-  SpinPlan,
 } from './types/roulette';
 
-const CHARGE_META: Record<ChargeRank, { color: string; bg: string; label: string }> = {
-  blue: { color: '#22D3EE', bg: '#22D3EE', label: 'CHARGE LV.1 // BLUE' },
-  green: { color: '#22C55E', bg: '#22C55E', label: 'CHARGE LV.2 // GREEN' },
-  red: { color: '#FF2E63', bg: '#FF2E63', label: 'CHARGE LV.3 // RED HOT' },
-  gold: { color: '#FFB800', bg: '#FFB800', label: 'CHARGE LV.4 // GOLD' },
+const CHARGE_META: Record<ChargeRank, { bg: string; label: string }> = {
+  blue: { bg: '#22D3EE', label: 'CHARGE LV.1 // BLUE' },
+  green: { bg: '#22C55E', label: 'CHARGE LV.2 // GREEN' },
+  red: { bg: '#FF2E63', label: 'CHARGE LV.3 // RED HOT' },
+  gold: { bg: '#FFB800', label: 'CHARGE LV.4 // GOLD' },
   rainbow: {
-    color: '#FFFFFF',
     bg: 'linear-gradient(90deg, #FF2E63, #FFB800, #22C55E, #22D3EE, #A855F7)',
     label: 'MAX OVERDRIVE // RAINBOW!!',
   },
 };
-
-function easeOutQuint(t: number): number {
-  return 1 - Math.pow(1 - t, 5);
-}
-
-function easeOutBackSoft(t: number): number {
-  const c1 = 1.1;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
-}
 
 export const App: React.FC = () => {
   const initialLoad = useMemo(() => loadPersistedState(), []);
@@ -74,78 +67,85 @@ export const App: React.FC = () => {
     initialLoad.warning ? { type: 'error', text: initialLoad.warning } : null
   );
 
-  // Spin & HUD state
-  const [phase, setPhase] = useState<SpinPhase>('IDLE');
-  const [wheelAngle, setWheelAngle] = useState<number>(0);
+  // Gacha FSM & HUD state
+  const [phase, setPhase] = useState<GachaPhase>('IDLE');
+  const [chargingMode, setChargingMode] = useState<PullMode>('single');
   const [chargeLevel, setChargeLevel] = useState<number>(0);
   const [combo, setCombo] = useState<number>(0);
   const [feverGauge, setFeverGauge] = useState<number>(0);
   const [feverRemaining, setFeverRemaining] = useState<number>(0);
 
-  // Visual effect state
+  // Active summoning visuals
+  const [currentOrb, setCurrentOrb] = useState<OrbTier | null>(null);
+  const [fakeItem, setFakeItem] = useState<RouletteItem | null>(null);
+  const [tenSlots, setTenSlots] = useState<GachaPullSlot[]>([]);
+  const [promotingSlotIndex, setPromotingSlotIndex] = useState<number | null>(null);
   const [senbareVisible, setSenbareVisible] = useState(false);
   const [puchunStage, setPuchunStage] = useState<'hidden' | 'dark' | 'reveal'>('hidden');
   const [cutinVisible, setCutinVisible] = useState(false);
   const [cutinTier, setCutinTier] = useState<CutinTier>('none');
   const [cutinText, setCutinText] = useState('');
   const [feverBannerText, setFeverBannerText] = useState<string | null>(null);
-  const [heartbeatZoom, setHeartbeatZoom] = useState(false);
   const [shaking, setShaking] = useState(false);
-  const [pointerTick, setPointerTick] = useState(false);
   const [particleBurst, setParticleBurst] = useState<{ key: number; isSsr: boolean }>({
     key: 0,
     isSsr: false,
   });
-  const [activeResult, setActiveResult] = useState<{
+  const [activeSingleResult, setActiveSingleResult] = useState<{
     winner: RouletteItem;
-    plan: SpinPlan;
+    plan: GachaPlan;
   } | null>(null);
 
-  // Refs for cancellation-safe FSM & animation
-  const wheelAngleRef = useRef(0);
-  const phaseRef = useRef<SpinPhase>('IDLE');
-  const activePlanRef = useRef<SpinPlan | null>(null);
+  // Refs for cancellation-safe FSM
+  const phaseRef = useRef<GachaPhase>('IDLE');
+  const activePlanRef = useRef<GachaPlan | null>(null);
   const runIdRef = useRef(0);
+  const committedRunIdRef = useRef<number>(-1);
   const timersRef = useRef<number[]>([]);
-  const rafRef = useRef<number | null>(null);
   const chargeIntervalRef = useRef<number | null>(null);
   const chargeLevelRef = useRef(0);
+  const chargingModeRef = useRef<PullMode>('single');
   const lastChargeRankRef = useRef<ChargeRank>('blue');
-  const lastPegIdRef = useRef<string | null>(null);
-  const pointerTickTimerRef = useRef<number | null>(null);
   const spaceChargingRef = useRef(false);
 
-  const segments = useMemo(() => buildWheelSegments(items), [items]);
-  const enabledCount = segments.length;
+  const activeItems = useMemo(() => getActiveItems(items), [items]);
+  const enabledCount = activeItems.length;
   const excludedCount = items.length - enabledCount;
+  const totalWeight = useMemo(
+    () => activeItems.reduce((sum, item) => sum + item.weight, 0),
+    [activeItems]
+  );
   const ssrProbability = useMemo(() => {
-    return segments
-      .filter((s) => s.item.isSsr)
-      .reduce((acc, s) => acc + s.probability * 100, 0);
-  }, [segments]);
+    if (totalWeight <= 0) return 0;
+    const ssrWeight = activeItems
+      .filter((item) => item.isSsr)
+      .reduce((sum, item) => sum + item.weight, 0);
+    return (ssrWeight / totalWeight) * 100;
+  }, [activeItems, totalWeight]);
 
-  const canSpin = enabledCount >= MIN_ENABLED_ITEMS;
-  const isSpinningPhase =
+  const canPull = enabledCount >= MIN_ENABLED_ITEMS;
+  const tenPullLabelCount = settings.autoExclude
+    ? Math.min(TEN_PULL_COUNT, enabledCount)
+    : TEN_PULL_COUNT;
+  const isAnimatingPhase =
     phase === 'PRE_NOTICE' ||
-    phase === 'SPINNING' ||
-    phase === 'SLOWDOWN' ||
-    phase === 'FAKE_STOP' ||
-    phase === 'REVIVAL_SPIN';
-  const isBusy = phase !== 'IDLE' && phase !== 'RESULT';
+    phase === 'SUMMONING' ||
+    phase === 'ORB_IMPACT' ||
+    phase === 'ORB_PROMOTING' ||
+    phase === 'FAKE_REVEAL' ||
+    phase === 'REVIVAL';
+  const isBusy = phase !== 'IDLE' && phase !== 'RESULT' && phase !== 'TEN_PULL_GRID';
   const chargeRank = getChargeRank(chargeLevel);
 
-  // Keep refs synced
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
 
-  // Audio settings sync
   useEffect(() => {
     audioEngine.setMuted(settings.muted);
     audioEngine.setVolume(settings.volume);
   }, [settings.muted, settings.volume]);
 
-  // Persist to localStorage
   useEffect(() => {
     savePersistedState({
       schemaVersion: 1,
@@ -157,10 +157,6 @@ export const App: React.FC = () => {
   }, [items, customPresets, history, settings]);
 
   const clearScheduledWork = useCallback(() => {
-    if (rafRef.current !== null) {
-      window.cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
     timersRef.current.forEach((id) => window.clearTimeout(id));
     timersRef.current = [];
   }, []);
@@ -186,25 +182,11 @@ export const App: React.FC = () => {
     [settings.safeMode, schedule]
   );
 
-  const triggerPointerBounce = useCallback(() => {
-    setPointerTick(true);
-    if (pointerTickTimerRef.current !== null) {
-      window.clearTimeout(pointerTickTimerRef.current);
-    }
-    pointerTickTimerRef.current = window.setTimeout(() => {
-      setPointerTick(false);
-    }, 65);
-  }, []);
-
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       clearScheduledWork();
       if (chargeIntervalRef.current !== null) {
         window.clearInterval(chargeIntervalRef.current);
-      }
-      if (pointerTickTimerRef.current !== null) {
-        window.clearTimeout(pointerTickTimerRef.current);
       }
     };
   }, [clearScheduledWork]);
@@ -213,178 +195,156 @@ export const App: React.FC = () => {
     setSenbareVisible(false);
     setPuchunStage('hidden');
     setCutinVisible(false);
-    setHeartbeatZoom(false);
     setShaking(false);
+    setCurrentOrb(null);
+    setFakeItem(null);
+    setPromotingSlotIndex(null);
   }, []);
 
-  const completeSpin = useCallback(
-    (plan: SpinPlan) => {
-      clearScheduledWork();
-      resetVisualOverlays();
+  const commitPlanOutcome = useCallback(
+    (plan: GachaPlan, runId: number) => {
+      if (committedRunIdRef.current === runId) return;
+      committedRunIdRef.current = runId;
 
-      wheelAngleRef.current = plan.targetAngleRad;
-      setWheelAngle(plan.targetAngleRad);
-      setPhase('RESULT');
-      activePlanRef.current = null;
-
-      if (plan.winner.isSsr) {
-        audioEngine.playWinSsr();
-      } else {
-        audioEngine.playWinNormal();
-      }
-
-      setParticleBurst((prev) => ({ key: prev.key + 1, isSsr: plan.winner.isSsr }));
-
-      setCombo((c) => c + 1);
+      setCombo((c) => c + plan.slots.length);
       if (feverRemaining > 0) {
         const nextRem = Math.max(0, feverRemaining - 1);
         setFeverRemaining(nextRem);
         setFeverGauge(nextRem > 0 ? 100 : 0);
       } else {
-        const gain = plan.winner.isSsr ? 50 : settings.level === 3 ? 30 : 22;
-        const nextGauge = feverGauge + gain;
+        const baseGain =
+          plan.mode === 'ten'
+            ? 45
+            : plan.hasSsrWin
+            ? 50
+            : settings.level === 3
+            ? 30
+            : 22;
+        const ssrBonus = plan.mode === 'ten' ? plan.ssrWinCount * 20 : 0;
+        const nextGauge = feverGauge + baseGain + ssrBonus;
         if (nextGauge >= 100) {
           setFeverGauge(100);
           setFeverRemaining(3);
-          setFeverBannerText('FEVER TIME 突入!!（3スピン継続）');
+          setFeverBannerText('FEVER TIME 突入!!（3召喚継続）');
           window.setTimeout(() => setFeverBannerText(null), 2200);
         } else {
           setFeverGauge(nextGauge);
         }
       }
 
-      const entry: HistoryEntry = {
-        id: `hist-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        timestamp: Date.now(),
-        itemId: plan.winner.id,
-        label: plan.winner.label,
-        isSsr: plan.winner.isSsr,
-        effectRank: plan.effectRank,
+      const now = Date.now();
+      const newEntries: HistoryEntry[] = plan.slots.map((slot, idx) => ({
+        id: `hist-${now.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: now + idx,
+        itemId: slot.item.id,
+        label: slot.item.label,
+        isSsr: slot.item.isSsr,
+        effectRank:
+          plan.mode === 'ten'
+            ? slot.promotesOnReveal
+              ? 'PROMOTION'
+              : slot.item.isSsr
+              ? 'KAKUTEI'
+              : 'NORMAL'
+            : plan.effectRank,
         excluded: settings.autoExclude,
-      };
-      setHistory((prev) => [entry, ...prev].slice(0, MAX_HISTORY));
+      }));
+      setHistory((prev) => [...newEntries.reverse(), ...prev].slice(0, MAX_HISTORY));
 
       if (settings.autoExclude) {
+        const wonIds = new Set(plan.slots.map((slot) => slot.item.id));
         setItems((prev) =>
-          prev.map((item) =>
-            item.id === plan.winner.id ? { ...item, enabled: false } : item
-          )
+          prev.map((item) => (wonIds.has(item.id) ? { ...item, enabled: false } : item))
         );
       }
-
-      setActiveResult({ winner: plan.winner, plan });
     },
-    [
-      clearScheduledWork,
-      resetVisualOverlays,
-      feverRemaining,
-      feverGauge,
-      settings.autoExclude,
-      settings.level,
-    ]
+    [feverRemaining, feverGauge, settings.autoExclude, settings.level]
   );
 
-  const runWheelAnimation = useCallback(
-    (
-      fromAngle: number,
-      toAngle: number,
-      durationMs: number,
-      easingFn: (t: number) => number,
-      runId: number,
-      onProgress: (t: number, angle: number) => void,
-      onDone: () => void
-    ) => {
-      const startTime = performance.now();
-      let prevAngle = fromAngle;
+  const finishSingleResult = useCallback(
+    (plan: GachaPlan, runId: number) => {
+      clearScheduledWork();
+      resetVisualOverlays();
+      const winner = plan.slots[0].item;
+      setPhase('RESULT');
+      activePlanRef.current = null;
 
-      const step = (now: number) => {
-        if (runIdRef.current !== runId) return;
-        const rawT = Math.min(1, (now - startTime) / durationMs);
-        const eased = easingFn(rawT);
-        const current = fromAngle + (toAngle - fromAngle) * eased;
+      if (winner.isSsr) {
+        audioEngine.playWinSsr();
+      } else {
+        audioEngine.playWinNormal();
+      }
+      setParticleBurst((prev) => ({ key: prev.key + 1, isSsr: winner.isSsr }));
+      commitPlanOutcome(plan, runId);
+      setActiveSingleResult({ winner, plan });
+    },
+    [clearScheduledWork, resetVisualOverlays, commitPlanOutcome]
+  );
 
-        const speed = Math.abs(current - prevAngle);
-        prevAngle = current;
+  const enterTenPullGrid = useCallback(
+    (plan: GachaPlan, runId: number, autoRevealAll: boolean) => {
+      clearScheduledWork();
+      resetVisualOverlays();
+      setPhase('TEN_PULL_GRID');
+      commitPlanOutcome(plan, runId);
 
-        wheelAngleRef.current = current;
-        setWheelAngle(current);
+      const preparedSlots = plan.slots.map((slot) => ({
+        ...slot,
+        revealed: autoRevealAll,
+      }));
+      setTenSlots(preparedSlots);
 
-        // Peg tick detection
-        const seg = getSegmentAtWheelAngle(segments, current);
-        if (seg && seg.item.id !== lastPegIdRef.current) {
-          lastPegIdRef.current = seg.item.id;
-          audioEngine.playPegTick(Math.min(1, speed * 5.5));
-          triggerPointerBounce();
-        }
-
-        onProgress(rawT, current);
-
-        if (rawT < 1) {
-          rafRef.current = window.requestAnimationFrame(step);
+      if (autoRevealAll) {
+        if (plan.hasSsrWin) {
+          audioEngine.playWinSsr();
         } else {
-          rafRef.current = null;
-          onDone();
+          audioEngine.playWinNormal();
         }
-      };
-
-      rafRef.current = window.requestAnimationFrame(step);
+        setParticleBurst((prev) => ({ key: prev.key + 1, isSsr: plan.hasSsrWin }));
+      }
     },
-    [segments, triggerPointerBounce]
+    [clearScheduledWork, resetVisualOverlays, commitPlanOutcome]
   );
 
-  const launchSpin = useCallback(
-    (finalChargeLevel: number) => {
-      if (!canSpin) return;
-      if (phaseRef.current !== 'IDLE' && phaseRef.current !== 'CHARGING' && phaseRef.current !== 'RESULT') {
+  const launchSummon = useCallback(
+    (mode: PullMode, finalChargeLevel: number) => {
+      if (!canPull) return;
+      if (
+        phaseRef.current !== 'IDLE' &&
+        phaseRef.current !== 'CHARGING' &&
+        phaseRef.current !== 'RESULT' &&
+        phaseRef.current !== 'TEN_PULL_GRID'
+      ) {
         return;
       }
 
       audioEngine.unlock();
       clearScheduledWork();
       resetVisualOverlays();
-      setActiveResult(null);
+      setActiveSingleResult(null);
+      setTenSlots([]);
 
       const runId = runIdRef.current + 1;
       runIdRef.current = runId;
 
-      const plan = createSpinPlan({
+      const plan = createGachaPlan({
         items,
-        currentAngleRad: wheelAngleRef.current,
+        mode,
+        autoExclude: settings.autoExclude,
         chargeLevel: finalChargeLevel,
         level: settings.level,
         feverActive: feverRemaining > 0,
       });
       activePlanRef.current = plan;
-      lastPegIdRef.current = getSegmentAtWheelAngle(segments, wheelAngleRef.current)?.item.id ?? null;
 
-      const startMainSpin = () => {
+      const startSummonSequence = () => {
         if (runIdRef.current !== runId) return;
-        setPhase('SPINNING');
+        setPhase('SUMMONING');
+        audioEngine.playSummonLaunch();
 
-        const mainTarget = plan.revival && plan.fakeStopAngleRad !== null
-          ? plan.fakeStopAngleRad
-          : plan.targetAngleRad;
-
-        const totalDuration =
-          settings.level === 1 ? 2600 : settings.level === 3 ? 3500 : 3800;
-
-        let slowdownEntered = false;
-        let cutinFired = false;
-        let lastHeartbeatTime = 0;
-
-        runWheelAnimation(
-          plan.startAngleRad,
-          mainTarget,
-          totalDuration,
-          easeOutQuint,
-          runId,
-          (t) => {
-            if (!slowdownEntered && t >= 0.44) {
-              slowdownEntered = true;
-              setPhase('SLOWDOWN');
-            }
-            if (!cutinFired && t >= 0.48 && plan.cutinTier !== 'none') {
-              cutinFired = true;
+        if (plan.cutinTier !== 'none' && !plan.singlePromotesOrb && !plan.revival) {
+          schedule(
+            () => {
               setCutinTier(plan.cutinTier);
               setCutinText(plan.cutinText);
               setCutinVisible(true);
@@ -396,48 +356,78 @@ export const App: React.FC = () => {
               ) {
                 triggerShake(runId);
               }
-              schedule(() => setCutinVisible(false), 980, runId);
-            }
-            if (plan.heartbeatSlowdown && t >= 0.62 && t < 0.96) {
-              setHeartbeatZoom(true);
-              const now = performance.now();
-              if (now - lastHeartbeatTime > 520) {
-                lastHeartbeatTime = now;
-                audioEngine.playHeartbeat();
-              }
-            }
-          },
+              schedule(() => setCutinVisible(false), 920, runId);
+            },
+            260,
+            runId
+          );
+        }
+
+        const summonDuration = settings.level === 1 ? 680 : 980;
+
+        if (plan.mode === 'ten') {
+          schedule(() => audioEngine.playTenPullShower(plan.slots.length), 240, runId);
+          schedule(() => enterTenPullGrid(plan, runId, false), summonDuration + 320, runId);
+          return;
+        }
+
+        // Single-pull orb drop -> optional promotion / revival -> hologram card result
+        const slot = plan.slots[0];
+        schedule(
           () => {
-            setHeartbeatZoom(false);
-            if (plan.revival && plan.fakeStopAngleRad !== null) {
-              setPhase('FAKE_STOP');
+            setPhase('ORB_IMPACT');
+            setCurrentOrb(slot.initialOrb);
+            audioEngine.playOrbImpact(slot.initialOrb);
+            triggerShake(runId);
+
+            if (plan.singlePromotesOrb) {
               schedule(
                 () => {
-                  setPhase('REVIVAL_SPIN');
+                  setPhase('ORB_PROMOTING');
+                  setCurrentOrb('rainbow');
                   setCutinTier('rainbow');
-                  setCutinText('まだだ!! 復活逆転!!');
+                  setCutinText('大昇格!! 虹オーブ変化!!');
                   setCutinVisible(true);
-                  audioEngine.playRevival();
+                  audioEngine.playOrbPromote();
                   triggerShake(runId);
-                  schedule(() => setCutinVisible(false), 950, runId);
+                  schedule(() => setCutinVisible(false), 920, runId);
+                  schedule(() => finishSingleResult(plan, runId), 1120, runId);
+                },
+                840,
+                runId
+              );
+            } else if (plan.revival && plan.fakeItem) {
+              schedule(
+                () => {
+                  setCurrentOrb(null);
+                  setFakeItem(plan.fakeItem);
+                  setPhase('FAKE_REVEAL');
+                  audioEngine.playCardFlip(false);
 
-                  runWheelAnimation(
-                    plan.fakeStopAngleRad!,
-                    plan.targetAngleRad,
-                    1080,
-                    easeOutBackSoft,
-                    runId,
-                    () => {},
-                    () => completeSpin(plan)
+                  schedule(
+                    () => {
+                      setPhase('REVIVAL');
+                      setCutinTier('rainbow');
+                      setCutinText('まだだ!! 書き換え発動!!');
+                      setCutinVisible(true);
+                      audioEngine.playRevival();
+                      triggerShake(runId);
+                      schedule(() => setCutinVisible(false), 880, runId);
+                      schedule(() => finishSingleResult(plan, runId), 980, runId);
+                    },
+                    820,
+                    runId
                   );
                 },
-                880,
+                720,
                 runId
               );
             } else {
-              completeSpin(plan);
+              schedule(() => finishSingleResult(plan, runId), settings.level === 1 ? 700 : 980, runId);
             }
-          }
+          },
+          summonDuration,
+          runId
         );
       };
 
@@ -458,7 +448,7 @@ export const App: React.FC = () => {
         schedule(
           () => {
             setPuchunStage('hidden');
-            startMainSpin();
+            startSummonSequence();
           },
           1220,
           runId
@@ -468,61 +458,137 @@ export const App: React.FC = () => {
         setSenbareVisible(true);
         audioEngine.playSenbare();
         triggerShake(runId);
-        schedule(() => setSenbareVisible(false), 1150, runId);
-        schedule(startMainSpin, 420, runId);
+        schedule(() => setSenbareVisible(false), 1100, runId);
+        schedule(startSummonSequence, 380, runId);
       } else {
-        startMainSpin();
+        startSummonSequence();
       }
     },
     [
-      canSpin,
+      canPull,
       clearScheduledWork,
       resetVisualOverlays,
       items,
+      settings.autoExclude,
       settings.level,
       feverRemaining,
-      segments,
-      runWheelAnimation,
-      triggerShake,
       schedule,
-      completeSpin,
+      triggerShake,
+      enterTenPullGrid,
+      finishSingleResult,
     ]
   );
 
   const handleSkip = useCallback(() => {
     const plan = activePlanRef.current;
     if (!plan) return;
+    const currentRun = runIdRef.current;
     runIdRef.current += 1;
-    completeSpin(plan);
-  }, [completeSpin]);
-
-  // Hold-to-charge handlers
-  const beginCharge = useCallback(() => {
-    if (!canSpin || phaseRef.current !== 'IDLE') return;
-    audioEngine.unlock();
-    setPhase('CHARGING');
-    chargeLevelRef.current = 8;
-    lastChargeRankRef.current = 'blue';
-    setChargeLevel(8);
-    audioEngine.playChargeTick(8);
-
-    if (chargeIntervalRef.current !== null) {
-      window.clearInterval(chargeIntervalRef.current);
+    if (plan.mode === 'ten') {
+      enterTenPullGrid(plan, currentRun, true);
+    } else {
+      finishSingleResult(plan, currentRun);
     }
-    chargeIntervalRef.current = window.setInterval(() => {
-      const next = Math.min(100, chargeLevelRef.current + 4);
-      chargeLevelRef.current = next;
-      setChargeLevel(next);
+  }, [enterTenPullGrid, finishSingleResult]);
 
-      const rank = getChargeRank(next);
-      if (rank !== lastChargeRankRef.current) {
-        lastChargeRankRef.current = rank;
-        audioEngine.playChargeRankUp(rank);
-      } else if (next < 100 && next % 8 === 0) {
-        audioEngine.playChargeTick(next);
+  // Ten-pull slot interactions
+  const handleRevealSlot = useCallback(
+    (slotIndex: number) => {
+      const target = tenSlots[slotIndex];
+      if (!target || target.revealed || promotingSlotIndex === slotIndex) return;
+      audioEngine.unlock();
+
+      if (target.promotesOnReveal) {
+        const runId = runIdRef.current;
+        setPromotingSlotIndex(slotIndex);
+        audioEngine.playOrbPromote();
+        triggerShake(runId);
+        setCutinTier('rainbow');
+        setCutinText('昇格!! 虹オーブ変化!!');
+        setCutinVisible(true);
+        schedule(() => setCutinVisible(false), 760, runId);
+        schedule(
+          () => {
+            setPromotingSlotIndex(null);
+            setTenSlots((prev) =>
+              prev.map((s) => (s.slotIndex === slotIndex ? { ...s, revealed: true } : s))
+            );
+            setParticleBurst((prev) => ({ key: prev.key + 1, isSsr: true }));
+          },
+          480,
+          runId
+        );
+        return;
       }
-    }, 45);
-  }, [canSpin]);
+
+      audioEngine.playCardFlip(target.item.isSsr);
+      setTenSlots((prev) =>
+        prev.map((s) => (s.slotIndex === slotIndex ? { ...s, revealed: true } : s))
+      );
+      if (target.item.isSsr) {
+        setParticleBurst((prev) => ({ key: prev.key + 1, isSsr: true }));
+      }
+    },
+    [tenSlots, promotingSlotIndex, schedule, triggerShake]
+  );
+
+  const handleRevealAllSlots = useCallback(() => {
+    const unrevealed = tenSlots.filter((s) => !s.revealed);
+    if (unrevealed.length === 0) return;
+    audioEngine.unlock();
+    const hasPromo = unrevealed.some((s) => s.promotesOnReveal);
+    const hasSsr = unrevealed.some((s) => s.item.isSsr);
+
+    setPromotingSlotIndex(null);
+    setTenSlots((prev) => prev.map((s) => ({ ...s, revealed: true })));
+
+    if (hasPromo) {
+      audioEngine.playOrbPromote();
+      triggerShake(runIdRef.current);
+      setParticleBurst((prev) => ({ key: prev.key + 1, isSsr: true }));
+    } else if (hasSsr) {
+      audioEngine.playWinSsr();
+      setParticleBurst((prev) => ({ key: prev.key + 1, isSsr: true }));
+    } else {
+      audioEngine.playWinNormal();
+      setParticleBurst((prev) => ({ key: prev.key + 1, isSsr: false }));
+    }
+  }, [tenSlots, triggerShake]);
+
+  // Hold-to-charge handlers (supports both single and 10-pull)
+  const beginCharge = useCallback(
+    (mode: PullMode) => {
+      if (!canPull) return;
+      if (phaseRef.current !== 'IDLE' && phaseRef.current !== 'TEN_PULL_GRID') return;
+
+      audioEngine.unlock();
+      setChargingMode(mode);
+      chargingModeRef.current = mode;
+      setPhase('CHARGING');
+      chargeLevelRef.current = 8;
+      lastChargeRankRef.current = 'blue';
+      setChargeLevel(8);
+      audioEngine.playChargeTick(8);
+
+      if (chargeIntervalRef.current !== null) {
+        window.clearInterval(chargeIntervalRef.current);
+      }
+      chargeIntervalRef.current = window.setInterval(() => {
+        const next = Math.min(100, chargeLevelRef.current + 4);
+        chargeLevelRef.current = next;
+        setChargeLevel(next);
+
+        const rank = getChargeRank(next);
+        if (rank !== lastChargeRankRef.current) {
+          lastChargeRankRef.current = rank;
+          audioEngine.playChargeRankUp(rank);
+        } else if (next < 100 && next % 8 === 0) {
+          audioEngine.playChargeTick(next);
+        }
+      }, 45);
+    },
+    [canPull]
+  );
 
   const releaseCharge = useCallback(() => {
     if (chargeIntervalRef.current !== null) {
@@ -531,10 +597,11 @@ export const App: React.FC = () => {
     }
     if (phaseRef.current !== 'CHARGING') return;
     const finalCharge = chargeLevelRef.current;
+    const mode = chargingModeRef.current;
     setChargeLevel(0);
     chargeLevelRef.current = 0;
-    launchSpin(finalCharge);
-  }, [launchSpin]);
+    launchSummon(mode, finalCharge);
+  }, [launchSummon]);
 
   useEffect(() => {
     const onGlobalPointerUp = () => {
@@ -561,11 +628,19 @@ export const App: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isEditableElement(e.target)) return;
 
-      if (e.key === 'Escape' && activeResult) {
-        e.preventDefault();
-        setActiveResult(null);
-        setPhase('IDLE');
-        return;
+      if (e.key === 'Escape') {
+        if (activeSingleResult) {
+          e.preventDefault();
+          setActiveSingleResult(null);
+          setPhase('IDLE');
+          return;
+        }
+        if (phaseRef.current === 'TEN_PULL_GRID') {
+          e.preventDefault();
+          setTenSlots([]);
+          setPhase('IDLE');
+          return;
+        }
       }
 
       if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey) {
@@ -575,25 +650,34 @@ export const App: React.FC = () => {
       }
 
       if (e.code === 'Space') {
-        if (activeResult) {
+        if (activeSingleResult) {
           e.preventDefault();
-          if (canSpin) {
-            launchSpin(0);
+          if (canPull) {
+            launchSummon('single', 0);
           } else {
-            setActiveResult(null);
+            setActiveSingleResult(null);
             setPhase('IDLE');
           }
           return;
         }
-        if (isSpinningPhase) {
+        if (isAnimatingPhase) {
           e.preventDefault();
           handleSkip();
           return;
         }
-        if (phaseRef.current === 'IDLE' && !e.repeat && canSpin) {
+        if (phaseRef.current === 'TEN_PULL_GRID') {
+          e.preventDefault();
+          if (tenSlots.some((s) => !s.revealed)) {
+            handleRevealAllSlots();
+          } else if (canPull) {
+            launchSummon('ten', 0);
+          }
+          return;
+        }
+        if (phaseRef.current === 'IDLE' && !e.repeat && canPull) {
           e.preventDefault();
           spaceChargingRef.current = true;
-          beginCharge();
+          beginCharge('single');
         }
       }
     };
@@ -612,7 +696,17 @@ export const App: React.FC = () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [activeResult, canSpin, isSpinningPhase, launchSpin, handleSkip, beginCharge, releaseCharge]);
+  }, [
+    activeSingleResult,
+    canPull,
+    isAnimatingPhase,
+    tenSlots,
+    launchSummon,
+    handleSkip,
+    handleRevealAllSlots,
+    beginCharge,
+    releaseCharge,
+  ]);
 
   // Item & preset mutations
   const handleAddItem = (label: string) => {
@@ -708,7 +802,7 @@ export const App: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `dopagaki-roulette-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `dopagaki-gacha-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setNotice({ type: 'info', text: 'JSON ファイルをエクスポートしました。' });
@@ -732,22 +826,6 @@ export const App: React.FC = () => {
   };
 
   const chargeStyle = CHARGE_META[chargeRank];
-  const spinMainText =
-    phase === 'CHARGING'
-      ? chargeLevel >= 92
-        ? 'RAINBOW MAX!!'
-        : `CHARGING ${chargeLevel}%`
-      : isSpinningPhase
-      ? 'SPINNING...'
-      : 'PUSH / SPIN';
-
-  const spinSubText =
-    phase === 'CHARGING'
-      ? chargeStyle.label
-      : isSpinningPhase
-      ? 'Spaceキーまたは右ボタンでスキップ可能'
-      : 'クリック即回転 / 長押しでチャージ昇格';
-
   const shellClasses = [
     'app-shell',
     settings.level === 3 ? 'level-3' : '',
@@ -776,20 +854,20 @@ export const App: React.FC = () => {
           setSettings((prev) => ({ ...prev, muted: !prev.muted }));
         }}
         onChangeVolume={(volume: number) => {
-          setSettings((prev) => ({ ...prev, volume, muted: volume === 0 ? true : false }));
+          setSettings((prev) => ({ ...prev, volume, muted: volume === 0 }));
         }}
       />
 
       {settings.level === 3 && (
         <div className="ticker-bar" aria-hidden="true">
           <div className="ticker-track">
-            DOPAGAKI OVERDRIVE ACTIVE // SSR期待度連動システム稼働中 // 長押しチャージで虹昇格を狙え // FEVER TIME 継続中テンションMAX // DOPAGAKI OVERDRIVE ACTIVE //
+            DOPAGAKI GACHA OVERDRIVE // 虹オーブ大昇格＆書き換え復活搭載 // 長押しチャージで単発も10連も限界突破 // FEVER TIME 継続中テンションMAX //
           </div>
         </div>
       )}
 
       <main className="workspace">
-        <section className="stage" aria-label="ルーレットステージ">
+        <section className="stage" aria-label="ガチャ召喚ステージ">
           <ParticleCanvas
             burstKey={particleBurst.key}
             isSsr={particleBurst.isSsr}
@@ -799,7 +877,7 @@ export const App: React.FC = () => {
 
           <div className="hud-bar">
             <div className="hud-box">
-              <span className="hud-label">COMBO</span>
+              <span className="hud-label">PULLS</span>
               <span className="hud-value combo">{String(combo).padStart(2, '0')}</span>
             </div>
 
@@ -833,62 +911,127 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          <RouletteWheel
-            segments={segments}
-            wheelAngle={wheelAngle}
-            phase={phase}
-            chargeRank={chargeRank}
-            senbareGlow={senbareVisible}
-            feverActive={feverRemaining > 0}
-            heartbeatZoom={heartbeatZoom}
-            pointerTick={pointerTick}
-            safeMode={settings.safeMode}
-            excludedCount={excludedCount}
-            onRestoreExcluded={handleRestoreExcluded}
-          />
+          {phase === 'TEN_PULL_GRID' ? (
+            <TenPullGrid
+              slots={tenSlots}
+              promotingSlotIndex={promotingSlotIndex}
+              canPullAgain={canPull}
+              onRevealSlot={handleRevealSlot}
+              onRevealAll={handleRevealAllSlots}
+              onPullTenAgain={() => launchSummon('ten', 0)}
+              onClose={() => {
+                setTenSlots([]);
+                setPhase('IDLE');
+              }}
+            />
+          ) : (
+            <GachaPortal
+              activeItems={activeItems}
+              phase={phase}
+              chargeLevel={chargeLevel}
+              chargeRank={chargeRank}
+              currentOrb={currentOrb}
+              fakeItem={fakeItem}
+              senbareGlow={senbareVisible}
+              feverActive={feverRemaining > 0}
+              safeMode={settings.safeMode}
+              excludedCount={excludedCount}
+              onRestoreExcluded={handleRestoreExcluded}
+            />
+          )}
 
           <div className="stage-actions">
             <div className="spin-row">
               <button
                 type="button"
-                className={`spin-btn ${phase === 'CHARGING' ? `charging rank-${chargeRank}` : ''}`}
-                disabled={!canSpin || isSpinningPhase}
-                aria-busy={isSpinningPhase}
-                onPointerDown={beginCharge}
+                className={`spin-btn ${
+                  phase === 'CHARGING' && chargingMode === 'single'
+                    ? `charging rank-${chargeRank}`
+                    : ''
+                }`}
+                disabled={!canPull || isAnimatingPhase}
+                aria-busy={isAnimatingPhase}
+                onPointerDown={() => beginCharge('single')}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && phase === 'IDLE' && canSpin) {
+                  if (e.key === 'Enter' && (phase === 'IDLE' || phase === 'TEN_PULL_GRID') && canPull) {
                     e.preventDefault();
-                    launchSpin(0);
+                    launchSummon('single', 0);
                   }
                 }}
               >
                 <div
                   className="spin-charge-fill"
                   style={{
-                    width: `${chargeLevel}%`,
+                    width:
+                      phase === 'CHARGING' && chargingMode === 'single' ? `${chargeLevel}%` : '0%',
                     background: chargeStyle.bg,
                   }}
                 />
-                <span className="spin-main-text">{spinMainText}</span>
-                <span className="spin-sub-text">{spinSubText}</span>
+                <span className="spin-main-text">
+                  {phase === 'CHARGING' && chargingMode === 'single'
+                    ? chargeLevel >= 92
+                      ? 'RAINBOW MAX!!'
+                      : `CHARGE ${chargeLevel}%`
+                    : '1回召喚'}
+                </span>
+                <span className="spin-sub-text">
+                  {phase === 'CHARGING' && chargingMode === 'single'
+                    ? chargeStyle.label
+                    : '単発 / 長押しチャージ'}
+                </span>
               </button>
 
-              {isSpinningPhase && (
-                <button
-                  type="button"
-                  className="skip-btn"
-                  onClick={handleSkip}
-                >
+              <button
+                type="button"
+                className={`spin-btn ten-btn ${
+                  phase === 'CHARGING' && chargingMode === 'ten'
+                    ? `charging rank-${chargeRank}`
+                    : ''
+                }`}
+                disabled={!canPull || isAnimatingPhase}
+                aria-busy={isAnimatingPhase}
+                onPointerDown={() => beginCharge('ten')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (phase === 'IDLE' || phase === 'TEN_PULL_GRID') && canPull) {
+                    e.preventDefault();
+                    launchSummon('ten', 0);
+                  }
+                }}
+              >
+                <div
+                  className="spin-charge-fill"
+                  style={{
+                    width:
+                      phase === 'CHARGING' && chargingMode === 'ten' ? `${chargeLevel}%` : '0%',
+                    background: chargeStyle.bg,
+                  }}
+                />
+                <span className="spin-main-text">
+                  {phase === 'CHARGING' && chargingMode === 'ten'
+                    ? chargeLevel >= 92
+                      ? 'RAINBOW MAX!!'
+                      : `CHARGE ${chargeLevel}%`
+                    : `${tenPullLabelCount}連召喚`}
+                </span>
+                <span className="spin-sub-text">
+                  {phase === 'CHARGING' && chargingMode === 'ten'
+                    ? chargeStyle.label
+                    : 'オーブ一斉降臨＆昇格'}
+                </span>
+              </button>
+
+              {isAnimatingPhase && (
+                <button type="button" className="skip-btn" onClick={handleSkip}>
                   <SkipForwardIcon size={16} />
                   <span>スキップ</span>
                 </button>
               )}
             </div>
 
-            <div className={`stage-hint ${!canSpin ? 'error' : ''}`}>
-              {!canSpin
+            <div className={`stage-hint ${!canPull ? 'error' : ''}`}>
+              {!canPull
                 ? '有効項目を2件以上にしてください'
-                : 'ショートカット: Space長押しでチャージ / 回転中Spaceでスキップ / Mでミュート'}
+                : 'Space長押しで単発チャージ / 演出中Spaceでスキップ / Mでミュート'}
             </div>
           </div>
         </section>
@@ -933,24 +1076,25 @@ export const App: React.FC = () => {
         feverBannerText={feverBannerText}
       />
 
-      {activeResult && phase === 'RESULT' && (
+      {activeSingleResult && phase === 'RESULT' && (
         <ResultModal
-          winner={activeResult.winner}
-          effectRank={activeResult.plan.effectRank}
+          winner={activeSingleResult.winner}
+          effectRank={activeSingleResult.plan.effectRank}
           combo={combo}
           feverGauge={feverGauge}
-          canSpinAgain={canSpin}
+          canSpinAgain={canPull}
           canExcludeWinner={
-            Boolean(items.find((i) => i.id === activeResult.winner.id && i.enabled))
+            Boolean(items.find((i) => i.id === activeSingleResult.winner.id && i.enabled))
           }
-          onSpinAgain={() => launchSpin(0)}
+          onPullSingleAgain={() => launchSummon('single', 0)}
+          onPullTenAgain={() => launchSummon('ten', 0)}
           onExcludeAndClose={() => {
-            handleExcludeById(activeResult.winner.id);
-            setActiveResult(null);
+            handleExcludeById(activeSingleResult.winner.id);
+            setActiveSingleResult(null);
             setPhase('IDLE');
           }}
           onClose={() => {
-            setActiveResult(null);
+            setActiveSingleResult(null);
             setPhase('IDLE');
           }}
         />

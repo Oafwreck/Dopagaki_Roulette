@@ -4,16 +4,16 @@ import type {
   CutinTier,
   DopagakiLevel,
   EffectRank,
+  GachaPlan,
+  GachaPullSlot,
+  OrbTier,
+  PullMode,
   RouletteItem,
-  SpinPlan,
-  WheelSegment,
 } from '../types/roulette';
-
-const TWO_PI = Math.PI * 2;
-const POINTER_ANGLE = -Math.PI / 2; // 12 o'clock
 
 export const MAX_ITEMS = 64;
 export const MIN_ENABLED_ITEMS = 2;
+export const TEN_PULL_COUNT = 10;
 
 export type RngFn = () => number;
 
@@ -26,11 +26,6 @@ export function secureRandom(): number {
   return Math.random();
 }
 
-export function normalizeAngle(angle: number): number {
-  const mod = angle % TWO_PI;
-  return mod < 0 ? mod + TWO_PI : mod;
-}
-
 export function getChargeRank(chargeLevel: number): ChargeRank {
   if (chargeLevel >= 92) return 'rainbow';
   if (chargeLevel >= 72) return 'gold';
@@ -39,168 +34,201 @@ export function getChargeRank(chargeLevel: number): ChargeRank {
   return 'blue';
 }
 
-export function buildWheelSegments(items: RouletteItem[]): WheelSegment[] {
-  const active = items.filter((item) => item.enabled && item.weight > 0);
-  const totalWeight = active.reduce((sum, item) => sum + item.weight, 0);
-  if (totalWeight <= 0) return [];
-
-  let cursor = 0;
-  return active.map((item) => {
-    const probability = item.weight / totalWeight;
-    const spanAngle = probability * TWO_PI;
-    const segment: WheelSegment = {
-      item,
-      startAngle: cursor,
-      endAngle: cursor + spanAngle,
-      spanAngle,
-      probability,
-    };
-    cursor += spanAngle;
-    return segment;
-  });
+export function getActiveItems(items: RouletteItem[]): RouletteItem[] {
+  return items.filter((item) => item.enabled && item.weight > 0);
 }
 
-export function getSegmentAtWheelAngle(
-  segments: WheelSegment[],
-  wheelAngle: number
-): WheelSegment | null {
-  if (segments.length === 0) return null;
-  const localPointer = normalizeAngle(POINTER_ANGLE - wheelAngle);
-  for (let i = 0; i < segments.length; i += 1) {
-    const seg = segments[i];
-    if (localPointer >= seg.startAngle && localPointer < seg.endAngle) {
-      return seg;
-    }
-  }
-  return segments[segments.length - 1];
-}
-
-export function pickWeightedWinner(
-  segments: WheelSegment[],
+export function pickWeightedItem(
+  activeItems: RouletteItem[],
   rng: RngFn = secureRandom
-): { segment: WheelSegment; index: number } {
-  if (segments.length === 0) {
-    throw new Error('Cannot draw from an empty segment list.');
+): RouletteItem {
+  if (activeItems.length === 0) {
+    throw new Error('Cannot draw from an empty active item list.');
   }
-  const totalWeight = segments.reduce((sum, seg) => sum + seg.item.weight, 0);
+  const totalWeight = activeItems.reduce((sum, item) => sum + item.weight, 0);
   const roll = Math.min(0.999999999999, Math.max(0, rng())) * totalWeight;
 
   let acc = 0;
-  for (let i = 0; i < segments.length; i += 1) {
-    acc += segments[i].item.weight;
+  for (let i = 0; i < activeItems.length; i += 1) {
+    acc += activeItems[i].weight;
     if (roll < acc) {
-      return { segment: segments[i], index: i };
+      return activeItems[i];
     }
   }
-  const lastIndex = segments.length - 1;
-  return { segment: segments[lastIndex], index: lastIndex };
+  return activeItems[activeItems.length - 1];
 }
 
-/**
- * Compute target wheelAngle (rotating clockwise / increasing angle)
- * so that `localTarget` lands directly under the 12 o'clock pointer.
- */
-export function computeClockwiseTargetAngle(
-  currentAngle: number,
-  localTarget: number,
-  minFullTurns: number
-): number {
-  const desiredMod = normalizeAngle(POINTER_ANGLE - localTarget);
-  const currentMod = normalizeAngle(currentAngle);
-  const deltaMod = normalizeAngle(desiredMod - currentMod);
-  return currentAngle + minFullTurns * TWO_PI + deltaMod;
-}
-
-export interface CreateSpinPlanOptions {
+export interface CreateGachaPlanOptions {
   items: RouletteItem[];
-  currentAngleRad: number;
+  mode: PullMode;
+  autoExclude: boolean;
   chargeLevel: number;
   level: DopagakiLevel;
   feverActive: boolean;
   rng?: RngFn;
 }
 
-export function createSpinPlan(options: CreateSpinPlanOptions): SpinPlan {
+export function createGachaPlan(options: CreateGachaPlanOptions): GachaPlan {
   const rng = options.rng ?? secureRandom;
-  const segments = buildWheelSegments(options.items);
-  if (segments.length < MIN_ENABLED_ITEMS) {
+  const initialActive = getActiveItems(options.items);
+  if (initialActive.length < MIN_ENABLED_ITEMS) {
     throw new Error('有効な項目が2件以上必要です。');
   }
 
-  const { segment: winnerSegment, index: winnerIndex } = pickWeightedWinner(segments, rng);
-  const winner = winnerSegment.item;
-  const hasAnySsr = segments.some((seg) => seg.item.isSsr);
+  const hasAnySsrConfigured = initialActive.some((item) => item.isSsr);
   const chargeLevel = Math.max(0, Math.min(100, Math.round(options.chargeLevel)));
   const chargeRank = getChargeRank(chargeLevel);
+  const isLight = options.level === 1;
+  const isMax = options.level === 3;
 
+  const drawCount =
+    options.mode === 'single'
+      ? 1
+      : options.autoExclude
+      ? Math.min(TEN_PULL_COUNT, initialActive.length)
+      : TEN_PULL_COUNT;
+
+  const pool = [...initialActive];
+  const drawnItems: RouletteItem[] = [];
+
+  for (let i = 0; i < drawCount; i += 1) {
+    const picked = pickWeightedItem(pool, rng);
+    drawnItems.push(picked);
+    if (options.autoExclude) {
+      const idx = pool.findIndex((candidate) => candidate.id === picked.id);
+      if (idx >= 0) {
+        pool.splice(idx, 1);
+      }
+      if (pool.length === 0) break;
+    }
+  }
+
+  const ssrWinCount = drawnItems.filter((item) => item.isSsr).length;
+  const hasSsrWin = ssrWinCount > 0;
+
+  // Build orb tiers per slot (strictly preserving SSR-guaranteed rainbow law)
+  const slots: GachaPullSlot[] = drawnItems.map((item, slotIndex) => {
+    if (hasAnySsrConfigured) {
+      if (item.isSsr) {
+        // SSR slot: either starts rainbow, or starts blue/gold and promotes to rainbow on reveal!
+        const shouldPromote = !isLight && rng() < (options.mode === 'ten' ? 0.45 : 0.42);
+        const initialOrb: OrbTier = shouldPromote
+          ? rng() < 0.55
+            ? 'gold'
+            : 'blue'
+          : 'rainbow';
+        return {
+          slotIndex,
+          item,
+          initialOrb,
+          finalOrb: 'rainbow',
+          promotesOnReveal: shouldPromote,
+          revealed: false,
+        };
+      }
+      // NORMAL slot: never rainbow, never promotes to rainbow
+      const isGoldFakeout = rng() < (isMax ? 0.28 : 0.18);
+      const orb: OrbTier = isGoldFakeout ? 'gold' : 'blue';
+      return {
+        slotIndex,
+        item,
+        initialOrb: orb,
+        finalOrb: orb,
+        promotesOnReveal: false,
+        revealed: false,
+      };
+    }
+
+    // No SSR items configured: general hype mode (no rainbow SSR guarantee claims)
+    const highOrb: OrbTier =
+      chargeLevel >= 72 || options.feverActive || rng() < 0.35 ? 'gold' : 'blue';
+    return {
+      slotIndex,
+      item,
+      initialOrb: highOrb,
+      finalOrb: highOrb,
+      promotesOnReveal: false,
+      revealed: false,
+    };
+  });
+
+  // Overall dramatic staging flags
   let senbare = false;
   let puchun = false;
   let revival = false;
-  let heartbeatSlowdown = false;
+  let fakeItem: RouletteItem | null = null;
+  let singlePromotesOrb = false;
   let cutinTier: CutinTier = 'none';
   let cutinText = '';
   let effectRank: EffectRank = 'NORMAL';
 
-  const isLight = options.level === 1;
-  const isMax = options.level === 3;
-
-  if (hasAnySsr) {
-    if (winner.isSsr) {
-      // SSR当選時: 高期待度演出＆確定演出を抽選
-      senbare = rng() < (isLight ? 0.45 : isMax ? 0.78 : 0.65);
-      puchun = !isLight && rng() < (isMax ? 0.28 : 0.2);
+  if (hasAnySsrConfigured) {
+    if (hasSsrWin) {
+      senbare = rng() < (isLight ? 0.45 : isMax ? 0.8 : 0.68);
+      puchun = !isLight && rng() < (isMax ? 0.28 : 0.22);
 
       if (puchun) {
         effectRank = 'KAKUTEI';
         cutinTier = 'rainbow';
-        cutinText = '確定!! SSR 降臨';
-        heartbeatSlowdown = true;
+        cutinText =
+          options.mode === 'ten' ? `神域開放!! SSR ${ssrWinCount}体確定!!` : '確定!! SSR 降臨';
+      } else if (
+        options.mode === 'single' &&
+        !isLight &&
+        initialActive.some((item) => !item.isSsr) &&
+        rng() < (isMax ? 0.28 : 0.22)
+      ) {
+        // Single-pull dramatic fake NORMAL card -> shatter -> SSR revival!
+        revival = true;
+        effectRank = 'REVIVAL';
+        const nonSsrPool = initialActive.filter((item) => !item.isSsr);
+        fakeItem = nonSsrPool[Math.floor(rng() * nonSsrPool.length)];
+        // Make initial orb look non-rainbow so the revival hits harder
+        slots[0].initialOrb = rng() < 0.5 ? 'blue' : 'gold';
+        slots[0].promotesOnReveal = false;
+        cutinTier = 'blue';
+        cutinText = 'SUMMONING...';
+      } else if (options.mode === 'single' && slots[0].promotesOnReveal) {
+        singlePromotesOrb = true;
+        effectRank = 'PROMOTION';
+        cutinTier = 'rainbow';
+        cutinText = '大昇格!! 虹オーブ変化!!';
       } else {
-        // プチュンなし時は復活逆転または虹/金/赤カットイン
-        revival = !isLight && segments.length >= 2 && rng() < (isMax ? 0.3 : 0.25);
-        if (revival) {
-          effectRank = 'REVIVAL';
-          cutinTier = rng() < 0.5 ? 'red' : 'blue';
-          cutinText = cutinTier === 'red' ? '激アツ!!' : 'CHANCE';
-          heartbeatSlowdown = true;
+        const tierRoll = rng();
+        if (tierRoll < 0.36) {
+          effectRank = 'KAKUTEI';
+          cutinTier = 'rainbow';
+          cutinText = options.mode === 'ten' ? '虹ゲート開放!! SSR確定!!' : '確定!! SSR 降臨';
+        } else if (tierRoll < 0.72) {
+          effectRank = 'SUPER_HOT';
+          cutinTier = 'gold';
+          cutinText = '超激アツ!! 金雷降臨!!';
         } else {
-          const tierRoll = rng();
-          if (tierRoll < 0.32) {
-            effectRank = 'KAKUTEI';
-            cutinTier = 'rainbow';
-            cutinText = '確定!! SSR 降臨';
-          } else if (tierRoll < 0.7) {
-            effectRank = 'SUPER_HOT';
-            cutinTier = 'gold';
-            cutinText = '超激アツ!!';
-          } else {
-            effectRank = 'SUPER_HOT';
-            cutinTier = 'red';
-            cutinText = '激アツ!!';
-          }
-          heartbeatSlowdown = rng() < 0.75;
+          effectRank = 'SUPER_HOT';
+          cutinTier = 'red';
+          cutinText = '激アツ!! 高期待度!!';
         }
       }
     } else {
-      // NORMAL当選時: 確定演出（プチュン・復活・虹カットイン）は絶対に0%
+      // No SSR won: strictly 0% for puchun, revival, rainbow cutin, or rainbow promotion
       senbare = rng() < (isLight ? 0.04 : 0.08);
       puchun = false;
       revival = false;
-      heartbeatSlowdown = rng() < (senbare ? 0.6 : 0.22);
+      singlePromotesOrb = false;
 
       const cutinRoll = rng();
       if (senbare || cutinRoll < 0.14) {
         effectRank = 'SUPER_HOT';
         cutinTier = 'red';
         cutinText = '激アツ!?';
-      } else if (cutinRoll < 0.42) {
+      } else if (cutinRoll < 0.44) {
         effectRank = 'CHANCE';
         cutinTier = 'green';
         cutinText = 'EXPECT UP';
-      } else if (cutinRoll < 0.68 || isMax) {
+      } else if (cutinRoll < 0.7 || isMax) {
         effectRank = 'CHANCE';
         cutinTier = 'blue';
-        cutinText = 'CHANCE';
+        cutinText = 'SUMMON CHANCE';
       } else {
         effectRank = 'NORMAL';
         cutinTier = 'none';
@@ -208,12 +236,12 @@ export function createSpinPlan(options: CreateSpinPlanOptions): SpinPlan {
       }
     }
   } else {
-    // SSR 項目が 0 件の場合: 汎用盛り上げモード（確定/復活/ガセなし）
+    // SSR 0件モード（汎用盛り上げ）
     puchun = false;
     revival = false;
-    const hypeBoost = chargeLevel >= 72 || options.feverActive || isMax;
-    senbare = !isLight && (chargeLevel >= 92 || rng() < (hypeBoost ? 0.3 : 0.12));
-    heartbeatSlowdown = rng() < (hypeBoost ? 0.55 : 0.25);
+    singlePromotesOrb = false;
+    const hype = chargeLevel >= 72 || options.feverActive || isMax;
+    senbare = !isLight && (chargeLevel >= 92 || rng() < (hype ? 0.28 : 0.1));
 
     if (chargeLevel >= 92) {
       effectRank = 'SUPER_HOT';
@@ -222,56 +250,20 @@ export function createSpinPlan(options: CreateSpinPlanOptions): SpinPlan {
     } else if (chargeLevel >= 48 || options.feverActive) {
       effectRank = 'SUPER_HOT';
       cutinTier = 'red';
-      cutinText = options.feverActive ? 'FEVER SPIN!!' : 'HOT SPIN!!';
+      cutinText = options.feverActive ? 'FEVER SUMMON!!' : 'HOT SUMMON!!';
     } else if (chargeLevel >= 24 || rng() < 0.45) {
       effectRank = 'CHANCE';
       cutinTier = 'green';
-      cutinText = 'GOOD SPIN';
-    } else {
-      effectRank = 'NORMAL';
-      cutinTier = 'none';
-      cutinText = '';
+      cutinText = 'SUMMON READY';
     }
-  }
-
-  // 当選セグメント内の停止位置を算出（境界から最低15%内側にして視認性を保証）
-  const innerOffset = 0.18 + rng() * 0.64;
-  const winnerLocalTarget = winnerSegment.startAngle + winnerSegment.spanAngle * innerOffset;
-
-  const baseTurns = isLight ? 4 : isMax ? 7 : 5;
-  const chargeBonusTurns = Math.floor(chargeLevel / 30);
-  const fullTurns = baseTurns + chargeBonusTurns;
-
-  let fakeStopAngleRad: number | null = null;
-  let targetAngleRad: number;
-
-  if (revival) {
-    // 隣セグメント（当選セグメント直後の領域）に一度仮停止し、時計回りに再始動して当選セグメント中央へ突入
-    const neighborIndex = (winnerIndex + 1) % segments.length;
-    const neighborSeg = segments[neighborIndex];
-    const fakeLocal = normalizeAngle(
-      neighborSeg.startAngle + Math.min(neighborSeg.spanAngle * 0.28, 0.24)
-    );
-    fakeStopAngleRad = computeClockwiseTargetAngle(options.currentAngleRad, fakeLocal, fullTurns);
-    // 仮停止位置からさらに時計回りへ押し込み（境界を乗り越えて本命中央へ）
-    const centerLocal = winnerSegment.startAngle + winnerSegment.spanAngle * 0.5;
-    targetAngleRad = computeClockwiseTargetAngle(fakeStopAngleRad, centerLocal, 0);
-    // 角度差が小さすぎる場合（極細セグメント等）でも明確な押し込み距離を確保
-    if (targetAngleRad - fakeStopAngleRad < 0.12) {
-      targetAngleRad += TWO_PI;
-    }
-  } else {
-    targetAngleRad = computeClockwiseTargetAngle(
-      options.currentAngleRad,
-      winnerLocalTarget,
-      fullTurns
-    );
   }
 
   return {
-    winner,
-    winnerIndex,
-    hasAnySsr,
+    mode: options.mode,
+    slots,
+    hasAnySsrConfigured,
+    hasSsrWin,
+    ssrWinCount,
     chargeLevel,
     chargeRank,
     effectRank,
@@ -279,11 +271,9 @@ export function createSpinPlan(options: CreateSpinPlanOptions): SpinPlan {
     puchun,
     cutinTier,
     cutinText,
-    heartbeatSlowdown,
+    singlePromotesOrb,
     revival,
-    startAngleRad: options.currentAngleRad,
-    targetAngleRad,
-    fakeStopAngleRad,
+    fakeItem,
   };
 }
 
